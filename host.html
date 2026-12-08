@@ -618,12 +618,38 @@
     <script src="firebase-config.js">
     </script>
     <script>
-        // Anonymous auth — required for Firebase security rules.
-        // Players never see this; it happens silently in the background.
-        firebase.auth().signInAnonymously()
-            .then(() => { console.log("🔐 Firebase: signed in anonymously"); })
-            .catch((err) => { console.warn("🔐 Firebase auth error:", err.code, err.message); });
-    </script></script>
+        // Sign in (or restore existing session) and verify the host custom claim.
+        // The page stays hidden until auth is confirmed; redirect if not authorized.
+        firebase.auth().onAuthStateChanged(async function(user) {
+            if (!user) {
+                // No existing session — sign in anonymously (new visit)
+                try {
+                    await firebase.auth().signInAnonymously();
+                } catch (err) {
+                    console.warn("🔐 Firebase auth error:", err.code, err.message);
+                }
+                // onAuthStateChanged fires again after sign-in, so return here
+                return;
+            }
+
+            // We have a user — check the custom claim
+            try {
+                const result = await user.getIdTokenResult(true);
+                if (result.claims.role !== 'host') {
+                    alert('Unauthorized access');
+                    window.location.href = 'index.html';
+                    return;
+                }
+                // Sync sessionStorage so the rest of the page works unchanged
+                sessionStorage.setItem('userRole', 'host');
+                console.log("🔐 Firebase: host auth confirmed");
+            } catch (e) {
+                console.error("🔐 Auth check failed:", e);
+                alert('Unauthorized access');
+                window.location.href = 'index.html';
+            }
+        });
+    </script>
 
     <!-- Jitsi Meet API -->
     <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
@@ -647,11 +673,9 @@
         let turretListenerInitialized = false;
         let roomListenerInitialized = false;
 
-        // Check if user is authorized
-        if (sessionStorage.getItem('userRole') !== 'host') {
-            alert('Unauthorized access');
-            window.location.href = 'index.html';
-        }
+        // Auth is handled server-side via Firebase custom claims (see the
+        // onAuthStateChanged block in the script tag above). The sessionStorage
+        // 'userRole' value is set there after the claim is confirmed.
 
         // Hide UI until Firebase confirms state
         document.body.classList.add('player-loading');

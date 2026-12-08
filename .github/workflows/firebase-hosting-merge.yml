@@ -8,9 +8,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
+
+      # Deploy Hosting (live channel)
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SUBVERSION_THE_TRAITORS }}
           channelId: live
           projectId: subversion-the-traitors
+
+      # Deploy Cloud Functions and Database Rules
+      - name: Set up Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools
+
+      - name: Install Functions dependencies
+        run: npm ci
+        working-directory: functions
+
+      - name: Deploy Functions and Database Rules
+        run: firebase deploy --only functions,database --project subversion-the-traitors
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}

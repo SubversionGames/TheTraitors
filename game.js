@@ -4489,7 +4489,15 @@ function generateVideoSeats() {
                     const _dispName = _seatASwapInvolved
                         ? (String(_swH.seatA) === 'A' ? _swH.nameB : _swH.nameA)
                         : (_hostPlayer.name || 'Host');
-                    _overlayA.innerHTML = `<div style="font-size:1.1rem;font-weight:bold;">${_dispName}</div><div style="font-size:0.85rem;margin-top:4px;color:#bbb;">${_hostRoomNames[_seatADisplayPlayer.room] || _seatADisplayPlayer.room}</div>`;
+                    _overlayA.innerHTML = '';
+                    const _oA_name = document.createElement('div');
+                    _oA_name.style.cssText = 'font-size:1.1rem;font-weight:bold;';
+                    _oA_name.textContent = _dispName;
+                    const _oA_room = document.createElement('div');
+                    _oA_room.style.cssText = 'font-size:0.85rem;margin-top:4px;color:#bbb;';
+                    _oA_room.textContent = _hostRoomNames[_seatADisplayPlayer.room] || _seatADisplayPlayer.room;
+                    _overlayA.appendChild(_oA_name);
+                    _overlayA.appendChild(_oA_room);
                 } else {
                     if (_overlayA) _overlayA.remove();
                 }
@@ -4554,7 +4562,15 @@ function generateVideoSeats() {
                         }
                         const _rName = _prodRoomNames[_displayedPlayer.room] || _displayedPlayer.room;
                         const _ovName = _displayedPlayer.name || letter;
-                        _overlay.innerHTML = `<div style="font-size:1.2rem;font-weight:bold;">${_ovName}</div><div style="font-size:0.9rem;margin-top:5px;color:#bbb;">${_rName}</div>`;
+                        _overlay.innerHTML = '';
+                        const _ov_nameEl = document.createElement('div');
+                        _ov_nameEl.style.cssText = 'font-size:1.2rem;font-weight:bold;';
+                        _ov_nameEl.textContent = _ovName;
+                        const _ov_roomEl = document.createElement('div');
+                        _ov_roomEl.style.cssText = 'font-size:0.9rem;margin-top:5px;color:#bbb;';
+                        _ov_roomEl.textContent = _rName;
+                        _overlay.appendChild(_ov_nameEl);
+                        _overlay.appendChild(_ov_roomEl);
                     } else {
                         if (_overlay) _overlay.remove();
                     }
@@ -6150,7 +6166,9 @@ function _hostAssignVote(voterSeat, voterName, voteKey) {
         const modal = document.createElement('div');
         modal.id = 'host-assign-vote-modal';
         modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:10000;display:flex;align-items:center;justify-content:center;';
-        modal.innerHTML = '<div style="background:#1a1a2e;border:1px solid rgba(102,126,234,0.5);border-radius:12px;padding:28px 32px;max-width:500px;width:90%;text-align:center;"><h3 style="color:#667eea;margin:0 0 6px;">Assign Vote for ' + voterName + '</h3><p style="color:#bbb;margin:0 0 18px;font-size:0.9rem;">Select who Seat ' + voterSeat + ' is voting for:</p><div id="host-assign-vote-pills" style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:18px;"></div><p id="host-assign-vote-display" style="color:#4CAF50;font-weight:bold;min-height:1.4em;margin-bottom:14px;"></p><div style="display:flex;gap:10px;justify-content:center;"><button id="host-assign-vote-confirm" style="padding:10px 24px;background:#667eea;border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;" disabled>Assign</button><button id="host-assign-vote-cancel" style="padding:10px 24px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;">Cancel</button></div></div>';
+        modal.innerHTML = '<div style="background:#1a1a2e;border:1px solid rgba(102,126,234,0.5);border-radius:12px;padding:28px 32px;max-width:500px;width:90%;text-align:center;"><h3 style="color:#667eea;margin:0 0 6px;">Assign Vote for <span id="hav-voter-name"></span></h3><p style="color:#bbb;margin:0 0 18px;font-size:0.9rem;">Select who Seat <span id="hav-voter-seat"></span> is voting for:</p><div id="host-assign-vote-pills" style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:18px;"></div><p id="host-assign-vote-display" style="color:#4CAF50;font-weight:bold;min-height:1.4em;margin-bottom:14px;"></p><div style="display:flex;gap:10px;justify-content:center;"><button id="host-assign-vote-confirm" style="padding:10px 24px;background:#667eea;border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;" disabled>Assign</button><button id="host-assign-vote-cancel" style="padding:10px 24px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;">Cancel</button></div></div>';
+        document.getElementById('hav-voter-name').textContent = voterName;
+        document.getElementById('hav-voter-seat').textContent = voterSeat;
         document.body.appendChild(modal);
 
         const pillsEl   = document.getElementById('host-assign-vote-pills');
@@ -6190,7 +6208,7 @@ function _hostAssignSmokeVote(voterSeat, voterName) {
         modal.id = 'host-assign-vote-modal';
         modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:10000;display:flex;align-items:center;justify-content:center;';
         modal.innerHTML = '<div style="background:#1a1a2e;border:1px solid rgba(102,126,234,0.5);border-radius:12px;padding:28px 32px;max-width:420px;width:90%;text-align:center;">'
-            + '<h3 style="color:#667eea;margin:0 0 8px;">Assign Smoke Vote for ' + voterName + '</h3>'
+            + '<h3 style="color:#667eea;margin:0 0 8px;">Assign Smoke Vote for <span id="hasv-voter-name"></span></h3>'
             + '<p style="color:#bbb;margin:0 0 24px;font-size:0.9rem;">Select their vote:</p>'
             + '<div style="display:flex;gap:16px;justify-content:center;margin-bottom:20px;">'
             + '<button id="smoke-assign-end" style="padding:14px 28px;background:#1a3a6b;border:3px solid #4169E1;border-radius:10px;color:white;cursor:pointer;font-size:1rem;font-weight:bold;">End The Game</button>'
@@ -6199,6 +6217,7 @@ function _hostAssignSmokeVote(voterSeat, voterName) {
             + '<button id="host-assign-vote-cancel" style="padding:8px 20px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;">Cancel</button>'
             + '</div>';
         document.body.appendChild(modal);
+        document.getElementById('hasv-voter-name').textContent = voterName;
 
         const _writeSmoke = (choice) => {
             modal.remove();
@@ -6258,7 +6277,8 @@ function _hostRevealVote(seatNumber, seatName, voteKey) {
         const modal = document.createElement('div');
         modal.id = 'host-reveal-vote-modal';
         modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:10000;display:flex;align-items:center;justify-content:center;';
-        modal.innerHTML = '<div style="background:#1a1a2e;border:1px solid rgba(50,205,50,0.4);border-radius:12px;padding:28px 32px;max-width:380px;width:90%;text-align:center;"><h3 style="color:#4CAF50;margin:0 0 8px;">Reveal Vote for ' + seatName + '</h3><p style="color:#bbb;font-size:0.9rem;margin:0 0 22px;">Press “Reveal Vote” when ready.</p><div style="display:flex;gap:10px;justify-content:center;"><button id="host-reveal-vote-confirm" style="padding:11px 26px;background:#4CAF50;border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;">Reveal Vote</button><button id="host-reveal-vote-cancel" style="padding:11px 26px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;">Cancel</button></div></div>';
+        modal.innerHTML = '<div style=”background:#1a1a2e;border:1px solid rgba(50,205,50,0.4);border-radius:12px;padding:28px 32px;max-width:380px;width:90%;text-align:center;”><h3 style=”color:#4CAF50;margin:0 0 8px;”>Reveal Vote for <span id=”hrv-seat-name”></span></h3><p style=”color:#bbb;font-size:0.9rem;margin:0 0 22px;”>Press “Reveal Vote” when ready.</p><div style=”display:flex;gap:10px;justify-content:center;”><button id=”host-reveal-vote-confirm” style=”padding:11px 26px;background:#4CAF50;border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;”>Reveal Vote</button><button id=”host-reveal-vote-cancel” style=”padding:11px 26px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;”>Cancel</button></div></div>';
+        document.getElementById('hrv-seat-name').textContent = seatName;
         document.body.appendChild(modal);
 
         document.getElementById('host-reveal-vote-confirm').onclick = () => { modal.remove(); _hostTriggerReveal(playerId, voteKey); };
@@ -6352,7 +6372,8 @@ function _hostRevealRole(seatNumber, seatName, roleType) {
         const modal = document.createElement('div');
         modal.id = 'host-reveal-role-modal';
         modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:10000;display:flex;align-items:center;justify-content:center;';
-        modal.innerHTML = '<div style="background:#1a1a2e;border:1px solid rgba(148,0,211,0.5);border-radius:12px;padding:28px 32px;max-width:380px;width:90%;text-align:center;"><h3 style="color:#da70d6;margin:0 0 8px;">Reveal Role for ' + seatName + '</h3><p style="color:#bbb;font-size:0.9rem;margin:0 0 22px;">Press “Reveal Role” when ready.</p><div style="display:flex;gap:10px;justify-content:center;"><button id="host-reveal-role-confirm" style="padding:11px 26px;background:linear-gradient(135deg,#7a2d9a,#9a3dba);border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;">Reveal Role</button><button id="host-reveal-role-cancel" style="padding:11px 26px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;">Cancel</button></div></div>';
+        modal.innerHTML = '<div style=”background:#1a1a2e;border:1px solid rgba(148,0,211,0.5);border-radius:12px;padding:28px 32px;max-width:380px;width:90%;text-align:center;”><h3 style=”color:#da70d6;margin:0 0 8px;”>Reveal Role for <span id=”hrr-seat-name”></span></h3><p style=”color:#bbb;font-size:0.9rem;margin:0 0 22px;”>Press “Reveal Role” when ready.</p><div style=”display:flex;gap:10px;justify-content:center;”><button id=”host-reveal-role-confirm” style=”padding:11px 26px;background:linear-gradient(135deg,#7a2d9a,#9a3dba);border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;”>Reveal Role</button><button id=”host-reveal-role-cancel” style=”padding:11px 26px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;”>Cancel</button></div></div>';
+        document.getElementById('hrr-seat-name').textContent = seatName;
         document.body.appendChild(modal);
 
         document.getElementById('host-reveal-role-confirm').onclick = () => {
@@ -6415,11 +6436,12 @@ function _showSeatSwitchMenu(targetSeat, mouseX, mouseY) {
         'top:' + Math.min(mouseY - 10, window.innerHeight - 100) + 'px',
     ].join(';');
 
-    menu.innerHTML = '<div style="color:#FFD700;font-size:12px;font-weight:bold;margin-bottom:4px">Seat ' + targetSeat + ' — ' + targetName + '</div>' +
+    menu.innerHTML = '<div id="seat-menu-label" style="color:#FFD700;font-size:12px;font-weight:bold;margin-bottom:4px"></div>' +
         '<button id="seat-switch-btn" style="background:linear-gradient(135deg,#1a4a1a,#2d7a2d);color:white;border:none;padding:8px 12px;border-radius:5px;cursor:pointer;font-size:13px;">🔄 Switch Seats</button>' +
         '<button id="seat-switch-cancel" style="background:rgba(255,255,255,0.1);color:#bbb;border:none;padding:6px 12px;border-radius:5px;cursor:pointer;font-size:12px;">Cancel</button>';
 
     document.body.appendChild(menu);
+    document.getElementById('seat-menu-label').textContent = 'Seat ' + targetSeat + ' — ' + targetName;
 
     document.getElementById('seat-switch-btn').onclick = () => {
         menu.remove();
@@ -6484,11 +6506,13 @@ function _setupSeatSwitchListener() {
         overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:9999;';
         overlay.innerHTML = '<div style="background:rgba(20,20,30,0.98);border:1px solid rgba(255,215,0,0.5);border-radius:12px;padding:28px 32px;text-align:center;max-width:340px;color:white;">' +
             '<h3 style="color:#FFD700;margin-bottom:12px;">🔄 Seat Switch Request</h3>' +
-            '<p style="color:#bbb;margin-bottom:20px;line-height:1.5;"><strong style="color:white;">' + req.fromName + '</strong> (Seat ' + req.from + ') wants to switch seats with you.</p>' +
+            '<p style="color:#bbb;margin-bottom:20px;line-height:1.5;"><strong id="ss-from-name" style="color:white;"></strong> (Seat <span id="ss-from-seat"></span>) wants to switch seats with you.</p>' +
             '<div style="display:flex;gap:12px;justify-content:center;">' +
             '<button id="switch-yes" style="background:linear-gradient(135deg,#1a5c1a,#2d8a2d);color:white;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-size:14px;font-weight:bold;">✅ Yes, Switch</button>' +
             '<button id="switch-no" style="background:rgba(255,255,255,0.15);color:white;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-size:14px;">❌ No Thanks</button>' +
             '</div></div>';
+        document.getElementById('ss-from-name').textContent = req.fromName;
+        document.getElementById('ss-from-seat').textContent = req.from;
 
         document.body.appendChild(overlay);
 
@@ -6937,9 +6961,22 @@ window.joinLiveKitRoom = async function(gameRoom) {
     //    Disconnect is also async. Running them together saves that time.
     const tokenUrl = `${LIVEKIT_TOKEN_URL}?room=${encodeURIComponent(gameRoom)}&identity=${encodeURIComponent(_lkIdentity)}`;
     console.log('📹 Fetching token from:', tokenUrl);
+
+    // Get the Firebase ID token so the Cloud Function can verify this is an
+    // authenticated session (not an unauthenticated visitor).
+    let _fbIdToken = '';
+    try {
+        const _fbUser = firebase.auth().currentUser;
+        if (_fbUser) _fbIdToken = await _fbUser.getIdToken();
+    } catch (_e) {
+        console.warn('Could not get Firebase ID token:', _e);
+    }
+
     const [, tokenResp] = await Promise.all([
         disconnectLiveKit(),
-        fetch(tokenUrl),
+        fetch(tokenUrl, {
+            headers: _fbIdToken ? { 'Authorization': 'Bearer ' + _fbIdToken } : {},
+        }),
     ]);
 
     window._lkConnecting = true;

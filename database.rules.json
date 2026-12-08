@@ -1,10 +1,108 @@
 {
   "rules": {
-    "simulator_test": {
-      ".read": true,
-      ".write": true
+
+    // ── Players ────────────────────────────────────────────────
+    // Any authenticated user can read the full players list (needed
+    // so everyone can see who's in what seat/room).
+    // Each player may only write their own record; host can write any.
+    "players": {
+      ".read": "auth != null",
+      "$playerId": {
+        ".write": "auth != null && (auth.token.role === 'host' || auth.uid === $playerId)"
+      }
     },
-    ".read": "auth != null",
-    ".write": "auth != null"
+
+    // ── Game ───────────────────────────────────────────────────
+    "game": {
+      ".read": "auth != null",
+
+      // Host-only: phase, timer, announcements, roundtable signals, role reveal triggers
+      "phase":                  { ".write": "auth != null && auth.token.role === 'host'" },
+      "timer":                  { ".write": "auth != null && auth.token.role === 'host'" },
+      "announcement":           { ".write": "auth != null && auth.token.role === 'host'" },
+      "roundtableGong":         { ".write": "auth != null && auth.token.role === 'host'" },
+      "firstVoteEndedAnimation":{ ".write": "auth != null && auth.token.role === 'host'" },
+      "breakfastSeatCounter":   { ".write": "auth != null && auth.token.role === 'host'" },
+      "pendingRoleReveal":      { ".write": "auth != null && auth.token.role === 'host'" },
+      "triggerRoleReveal":      { ".write": "auth != null && auth.token.role === 'host'" },
+      "displaySwap":            { ".write": "auth != null && auth.token.role === 'host'" },
+      "phaseTitle":             { ".write": "auth != null && auth.token.role === 'host'" },
+      "lastActivity":           { ".write": "auth != null && auth.token.role === 'host'" },
+
+      // End-game paths — host only
+      "endGame": {
+        ".write": "auth != null && auth.token.role === 'host'",
+        "smokeVote": {
+          "votes": {
+            "$uid": {
+              ".write": "auth != null && (auth.token.role === 'host' || auth.uid === $uid)"
+            }
+          }
+        }
+      },
+
+      // Vote paths — players write their own vote; host can write any
+      "firstVote": {
+        ".write": "auth != null && auth.token.role === 'host'",
+        "votes": {
+          "$uid": {
+            ".write": "auth != null && (auth.token.role === 'host' || auth.uid === $uid)"
+          }
+        },
+        "alreadyRevealed": {
+          "$uid": {
+            ".write": "auth != null && (auth.token.role === 'host' || auth.uid === $uid)"
+          }
+        }
+      },
+      "secondVote": {
+        ".write": "auth != null && auth.token.role === 'host'",
+        "votes": {
+          "$uid": {
+            ".write": "auth != null && (auth.token.role === 'host' || auth.uid === $uid)"
+          }
+        },
+        "alreadyRevealed": {
+          "$uid": {
+            ".write": "auth != null && (auth.token.role === 'host' || auth.uid === $uid)"
+          }
+        }
+      },
+      "revealedVoteDisplay": {
+        "$uid": {
+          ".write": "auth != null && (auth.token.role === 'host' || auth.uid === $uid)"
+        }
+      },
+
+      // Players write their own vote display overlay
+      "autoVoteDisplay": {
+        "$uid": {
+          ".write": "auth != null && (auth.token.role === 'host' || auth.uid === $uid)"
+        }
+      },
+
+      // Role reveal — written by both host and the revealing player
+      "roleReveal": {
+        ".write": "auth != null"
+      },
+
+      // Seat and room management — players update their own seat claims
+      "seats": {
+        ".write": "auth != null"
+      },
+      "roomSeats": {
+        ".write": "auth != null"
+      },
+
+      // Hand queue — players raise/lower their own hand
+      "handQueue": {
+        ".write": "auth != null"
+      },
+
+      // Seat switch requests — initiated by either player
+      "seatSwitch": {
+        ".write": "auth != null"
+      }
+    }
   }
 }

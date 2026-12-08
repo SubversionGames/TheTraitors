@@ -33,52 +33,93 @@
     <!-- Firebase SDKs -->
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
-    
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+
     <!-- Firebase Config -->
     <script src="firebase-config.js"></script>
 
     <!-- Landing Page Logic -->
     <script>
+        const VERIFY_LOGIN_URL = 'https://us-central1-subversion-the-traitors.cloudfunctions.net/verifyLogin';
+
+        // ── Shared login helper ───────────────────────────────────
+        // Calls the Cloud Function to verify the password server-side.
+        // On success: sets sessionStorage role info and navigates to the right page.
+        // On failure: shows the error message.
+        async function _doLogin(password, errorElementId, loadingText) {
+            const errorEl = document.getElementById(errorElementId);
+            errorEl.style.display = 'none';
+            errorEl.textContent = '';
+
+            // Show loading state
+            const btn = errorEl.previousElementSibling;
+            const origText = btn ? btn.textContent : '';
+            if (btn) { btn.textContent = loadingText || 'Checking...'; btn.disabled = true; }
+
+            try {
+                // 1. Ensure we have an anonymous Firebase Auth session
+                let user = firebase.auth().currentUser;
+                if (!user) {
+                    const cred = await firebase.auth().signInAnonymously();
+                    user = cred.user;
+                }
+
+                // 2. Call the server to verify the password
+                const resp = await fetch(VERIFY_LOGIN_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password, uid: user.uid }),
+                });
+
+                if (!resp.ok) {
+                    // 401 = wrong password, anything else = server error
+                    const data = await resp.json().catch(() => ({}));
+                    errorEl.textContent = resp.status === 401
+                        ? 'Incorrect password'
+                        : (data.error || 'Server error — please try again');
+                    errorEl.style.display = 'block';
+                    return;
+                }
+
+                const data = await resp.json();
+
+                // 3. Force a token refresh so the custom claim is active immediately
+                await user.getIdToken(true);
+
+                // 4. Store role info in sessionStorage and navigate
+                if (data.role === 'host') {
+                    sessionStorage.setItem('userRole', 'host');
+                    sessionStorage.setItem('hostType', data.hostType || 'seated');
+                    window.location.href = 'host.html';
+                } else {
+                    sessionStorage.setItem('userRole', 'player');
+                    if (data.name) {
+                        sessionStorage.setItem('playerPresetName',     data.name);
+                        sessionStorage.setItem('playerPresetPronouns', data.pronouns || '');
+                    } else {
+                        sessionStorage.removeItem('playerPresetName');
+                        sessionStorage.removeItem('playerPresetPronouns');
+                    }
+                    window.location.href = 'player.html';
+                }
+
+            } catch (err) {
+                console.error('Login error:', err);
+                errorEl.textContent = 'Connection error — please try again';
+                errorEl.style.display = 'block';
+            } finally {
+                if (btn) { btn.textContent = origText; btn.disabled = false; }
+            }
+        }
+
         function loginAsHost() {
             const password = document.getElementById('host-password').value;
-            const errorElement = document.getElementById('host-error');
-            const validPasswords = window.gamePasswords.host; // array: ['SVTr3Main','SVTr3Prod']
-            
-            if (Array.isArray(validPasswords) ? validPasswords.includes(password) : password === validPasswords) {
-                sessionStorage.setItem('userRole', 'host');
-                // Store which password was used so host.html knows seated vs observer
-                sessionStorage.setItem('hostType', password === 'SVTr3Main' ? 'seated' : 'observer');
-                window.location.href = 'host.html';
-            } else {
-                errorElement.textContent = 'Incorrect password';
-                errorElement.style.display = 'block';
-            }
+            _doLogin(password, 'host-error', 'Verifying...');
         }
 
         function loginAsPlayer() {
             const password = document.getElementById('player-password').value;
-            const errorElement = document.getElementById('player-error');
-
-            // Check named player passwords first (pre-populated name/pronouns)
-            const presets = window.playerPresets || {};
-            if (presets[password]) {
-                sessionStorage.setItem('userRole', 'player');
-                sessionStorage.setItem('playerPresetName',     presets[password].name     || '');
-                sessionStorage.setItem('playerPresetPronouns', presets[password].pronouns || '');
-                window.location.href = 'player.html';
-                return;
-            }
-
-            // Generic player password — shows name/pronoun modal as normal
-            if (password === window.gamePasswords.player) {
-                sessionStorage.removeItem('playerPresetName');     // clear any stale preset
-                sessionStorage.removeItem('playerPresetPronouns');
-                sessionStorage.setItem('userRole', 'player');
-                window.location.href = 'player.html';
-            } else {
-                errorElement.textContent = 'Incorrect password';
-                errorElement.style.display = 'block';
-            }
+            _doLogin(password, 'player-error', 'Verifying...');
         }
 
         // Allow Enter key to submit
@@ -86,7 +127,7 @@
             document.getElementById('host-password').addEventListener('keypress', function(e) {
                 if (e.key === 'Enter') loginAsHost();
             });
-            
+
             document.getElementById('player-password').addEventListener('keypress', function(e) {
                 if (e.key === 'Enter') loginAsPlayer();
             });
