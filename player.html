@@ -358,7 +358,7 @@
 
             try {
                 const result = await user.getIdTokenResult(true);
-                if (result.claims.role !== 'player') {
+                if (result.claims.player !== true) {
                     alert('Unauthorized access');
                     window.location.href = 'index.html';
                     return;

@@ -635,7 +635,7 @@
             // We have a user — check the custom claim
             try {
                 const result = await user.getIdTokenResult(true);
-                if (result.claims.role !== 'host') {
+                if (result.claims.host !== true) {
                     alert('Unauthorized access');
                     window.location.href = 'index.html';
                     return;

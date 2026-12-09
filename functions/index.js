@@ -24,6 +24,13 @@ const LIVEKIT_API_SECRET = defineSecret("LIVEKIT_API_SECRET");
 // The presets object maps each per-player password to their name + pronouns.
 const GAME_PASSWORDS = defineSecret("GAME_PASSWORDS");
 
+// Adds new claims to whatever the account already has, so logging in as a
+// player in one tab does not wipe the host claim from another tab.
+async function mergeClaims(uid, newClaims) {
+    const user = await admin.auth().getUser(uid);
+    await admin.auth().setCustomUserClaims(uid, { ...(user.customClaims || {}), ...newClaims });
+}
+
 // ─── verifyLogin ──────────────────────────────────────────────
 // POST /verifyLogin
 // Body: { password: "...", uid: "..." }   (uid = Firebase Auth anonymous UID)
@@ -68,7 +75,7 @@ exports.verifyLogin = onRequest(
         // ── Check host passwords ────────────────────────────────
         if (Array.isArray(hostPasswords) && hostPasswords.includes(password)) {
             const hostType = password === hostPasswords[0] ? "seated" : "observer";
-            await admin.auth().setCustomUserClaims(uid, { role: "host", hostType });
+            await mergeClaims(uid, { host: true, hostType });
             res.status(200).json({ role: "host", hostType, name: null, pronouns: null });
             return;
         }
@@ -76,14 +83,14 @@ exports.verifyLogin = onRequest(
         // ── Check per-player (preset) passwords ─────────────────
         if (presets && presets[password]) {
             const { name, pronouns } = presets[password];
-            await admin.auth().setCustomUserClaims(uid, { role: "player" });
+            await mergeClaims(uid, { player: true });
             res.status(200).json({ role: "player", hostType: null, name, pronouns });
             return;
         }
 
         // ── Check generic player password ───────────────────────
         if (password === playerPassword) {
-            await admin.auth().setCustomUserClaims(uid, { role: "player" });
+            await mergeClaims(uid, { player: true });
             res.status(200).json({ role: "player", hostType: null, name: null, pronouns: null });
             return;
         }
@@ -118,7 +125,11 @@ exports.livekitToken = onRequest(
         }
         const idToken = authHeader.slice(7);
         try {
-            await admin.auth().verifyIdToken(idToken);
+            const decoded = await admin.auth().verifyIdToken(idToken);
+            if (decoded.host !== true && decoded.player !== true) {
+                res.status(403).json({ error: "Forbidden" });
+                return;
+            }
         } catch (e) {
             console.error("Token verification failed:", e.message);
             res.status(401).json({ error: "Unauthorized — invalid token" });
