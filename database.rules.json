@@ -18,7 +18,7 @@
       // Players may write any game key EXCEPT the ones that control the
       // show itself. Those stay host-only (covered by the root rule).
       "$key": {
-        ".write": "auth != null && auth.token.player === true && $key != 'phase' && $key != 'timer' && $key != 'announcement' && $key != 'roundtableGong' && $key != 'firstVoteEndedAnimation' && $key != 'breakfastSeatCounter' && $key != 'pendingRoleReveal' && $key != 'triggerRoleReveal' && $key != 'displaySwap' && $key != 'phaseTitle' && $key != 'lastActivity' && $key != 'endGame' && $key != 'forceReset' && $key != 'prodReset' && $key != 'started' && $key != 'status' && $key != 'mainHostActive' && $key != 'muteAllPlayers' && $key != 'camerasOffPlayers' && $key != 'roomLimits'"
+        ".write": "auth != null && auth.token.player === true && $key != 'phase' && $key != 'timer' && $key != 'roundtableGong' && $key != 'firstVoteEndedAnimation' && $key != 'displaySwap' && $key != 'phaseTitle' && $key != 'forceReset' && $key != 'prodReset' && $key != 'started' && $key != 'status' && $key != 'mainHostActive' && $key != 'muteAllPlayers' && $key != 'camerasOffPlayers' && $key != 'roomLimits'"
       }
     }
   }
