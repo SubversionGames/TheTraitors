@@ -33,6 +33,12 @@ const ROOM_LAYOUTS = {
     24: { rows: 3, cols: 8, pattern: [8, 8, 8] } // Default main room
 };
 
+// Room sizes used until the host saves their own (same numbers the host page shows)
+const DEFAULT_ROOM_LIMITS = { main: 24, kitchen: 5, library: 5, living: 5, courtyard: 5, bathroom: 3, gym: 5, turret: 5 };
+window.roomLimitFor = function(roomId, saved) {
+    return saved || DEFAULT_ROOM_LIMITS[roomId] || 5;
+};
+
 // Get exact layout for seat count (no longer finds "closest match")
 function getLayoutForSeatCount(seatCount) {
     // Return exact layout if it exists
@@ -210,7 +216,7 @@ async function initializeGame() {
                                 const displacedUpdates = {};
                                 for (const playerId in displacedPlayers) {
                                     const assignment = displacedPlayers[playerId];
-                                    for (let i = 2; i <= newSeatCount; i++) {
+                                    for (let i = 1; i <= newSeatCount; i++) {
                                         if (!seats[i] && !displacedUpdates['game/seats/' + i]) {
                                             displacedUpdates['game/seats/' + i] = playerId;
                                             displacedUpdates['players/' + playerId + '/seat'] = i;
@@ -280,9 +286,7 @@ function setupFirebaseListeners() {
                 phase: 'lobby',
                 started: false,
                 lastActivity: now,
-                roomLimits: {
-                    main: 24
-                }
+                roomLimits: { ...DEFAULT_ROOM_LIMITS }
             });
             
             // Clear all player data except host
@@ -5299,7 +5303,7 @@ window.addEventListener('resize', () => {
                     }
                 }
                 database.ref('game/roomLimits/' + window.currentUser.room).once('value', (snap) => {
-                    const limit = snap.val() || 5;
+                    const limit = window.roomLimitFor(window.currentUser.room, snap.val());
                     generateRoomSeats(window.currentUser.room, limit);
                     // Restore video nodes after regeneration
                     setTimeout(() => {
@@ -6907,7 +6911,44 @@ if (!window._lkTabSuffix) {
     }
 }
 
-window.joinLiveKitRoom = async function(gameRoom) {
+// Joins run one at a time. Several parts of the page ask to join when a player sits
+// down or changes rooms; if two overlap, the second cancels the first and the player is
+// left with no camera or sound. This remembers the latest room asked for, and keeps
+// trying until the player is really connected there.
+window._lkWanted = null;
+let _lkJoinLoop = null;
+window.joinLiveKitRoom = function(gameRoom) {
+    window._lkWanted = gameRoom;
+    if (!_lkJoinLoop) {
+        _lkJoinLoop = _lkRunJoins().catch((e) => console.error('LiveKit join loop:', e))
+            .then(() => { _lkJoinLoop = null; });
+    }
+    return _lkJoinLoop;
+};
+function _lkIsIn(gameRoom) {
+    return !!window._lkRoom && window._lkGameRoom === gameRoom && window._lkRoom.state === 'connected';
+}
+async function _lkRunJoins() {
+    let tries = 0;
+    let last = null;
+    while (window._lkWanted) {
+        const target = window._lkWanted;
+        if (target !== last) { last = target; tries = 0; }
+        if (_lkIsIn(target)) return;
+        const u = _lkCurrentUser();
+        if (!u || !u.name || ['New Host', 'New Player'].includes(u.name)) return; // asked again once named
+        try { await _lkJoinNow(target); }
+        catch (e) { console.warn('📹 Join attempt failed, will retry:', e && e.message || e); }
+        if (window._lkWanted !== target) continue;  // a newer request came in meanwhile
+        if (_lkIsIn(target)) return;
+        if (++tries >= 8) { console.error('❌ LiveKit: could not join', target, 'after', tries, 'tries'); return; }
+        await new Promise((r) => setTimeout(r, Math.min(500 * tries, 3000)));
+    }
+    // Told to leave while a join was finishing
+    if (window._lkRoom) await _lkDisconnectNow();
+}
+
+async function _lkJoinNow(gameRoom) {
     // Check user and name FIRST before touching any state flags
     const user = _lkCurrentUser();
     if (!user || !user.name || ['New Host', 'New Player'].includes(user.name)) {
@@ -6973,7 +7014,7 @@ window.joinLiveKitRoom = async function(gameRoom) {
     }
 
     const [, tokenResp] = await Promise.all([
-        disconnectLiveKit(),
+        _lkDisconnectNow(),
         fetch(tokenUrl, {
             headers: _fbIdToken ? { 'Authorization': 'Bearer ' + _fbIdToken } : {},
         }),
@@ -7372,6 +7413,7 @@ window.joinLiveKitRoom = async function(gameRoom) {
         // ── Disconnected (network drop, etc.) ─────────────────
         room.on(LivekitClient.RoomEvent.Disconnected, () => {
             console.log('📹 LiveKit room disconnected');
+            if (window._lkRoom && window._lkRoom !== room) return; // an older connection closing late
             window._lkRoom = null;
             window._lkGameRoom = null;
             window._lkConnecting = false;
@@ -7723,17 +7765,24 @@ window.joinLiveKitRoom = async function(gameRoom) {
         });
 
     } catch (err) {
-        console.error('❌ LiveKit connection failed:', err.message || err);
-        console.error('❌ Stack:', err.stack || 'no stack');
+        if (window._lkWanted !== gameRoom) {
+            console.log('📹 Join to', gameRoom, 'stopped — no longer wanted');
+        } else {
+            console.warn('📹 LiveKit connection failed, will retry:', err.message || err);
+        }
         window._lkRoom = null;
         window._lkGameRoom = null;
     } finally {
         window._lkConnecting = false;
     }
-};
+}
 
 // ── Core: fully disconnect ────────────────────────────────────
-window.disconnectLiveKit = async function() {
+window.disconnectLiveKit = function() {
+    window._lkWanted = null;
+    return _lkDisconnectNow();
+};
+async function _lkDisconnectNow() {
     if (window._lkLocalTracks.length) {
         window._lkLocalTracks.forEach((track) => track.stop());
         window._lkLocalTracks = [];
@@ -7757,7 +7806,7 @@ window.disconnectLiveKit = async function() {
         window._lkRoom = null;
     }
     console.log('📹 LiveKit disconnected');
-};
+}
 
 // ── Phase hooks ───────────────────────────────────────────────
 
@@ -9303,7 +9352,10 @@ database.ref('game/endGame/winners').on('value', (snap) => {
     const namesEl = document.getElementById('endgame-winners-names-display');
 
     if (!d) {
-        if (phaseEl) {
+        // No winners yet: only write the title during the End Game itself,
+        // otherwise every player's title reads 'End Game' before the game starts.
+        const _winPhase = window._currentPhase || sessionStorage.getItem('currentPhase') || '';
+        if (phaseEl && _winPhase === 'end-game') {
             phaseEl.textContent  = 'End Game';
             phaseEl.style.color  = '';
             phaseEl.style.fontWeight   = '';

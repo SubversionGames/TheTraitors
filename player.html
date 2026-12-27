@@ -246,10 +246,10 @@
     </div>
 
     <!-- End Game: Smoke Vote Reveal Button -->
-    <button id="endgame-smoke-reveal-btn" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); padding:16px 36px; background:#4169E1; border:none; border-radius:10px; color:white; font-size:1.2rem; font-weight:bold; cursor:pointer; z-index:9000; box-shadow:0 0 20px rgba(65,105,225,0.6);">Press Space / Tap to Reveal</button>
+    <button id="endgame-smoke-reveal-btn" onclick="performSmokeReveal()" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); padding:16px 36px; background:#4169E1; border:none; border-radius:10px; color:white; font-size:1.2rem; font-weight:bold; cursor:pointer; z-index:9000; box-shadow:0 0 20px rgba(65,105,225,0.6);">Press Space / Tap to Reveal</button>
 
     <!-- End Game: Banishment Vote Reveal Button -->
-    <button id="endgame-banish-reveal-btn" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); padding:16px 36px; background:#DC143C; border:none; border-radius:10px; color:white; font-size:1.2rem; font-weight:bold; cursor:pointer; z-index:9000; box-shadow:0 0 20px rgba(220,20,60,0.6);">Press Space / Tap to Reveal Vote</button>
+    <button id="endgame-banish-reveal-btn" onclick="performBanishmentReveal()" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); padding:16px 36px; background:#DC143C; border:none; border-radius:10px; color:white; font-size:1.2rem; font-weight:bold; cursor:pointer; z-index:9000; box-shadow:0 0 20px rgba(220,20,60,0.6);">Press Space / Tap to Reveal Vote</button>
 
     <!-- End Game: Final Role Reveal Button -->
     <button id="endgame-role-reveal-btn" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); padding:16px 36px; background:linear-gradient(135deg,#4169E1,#DC143C); border:none; border-radius:10px; color:white; font-size:1.2rem; font-weight:bold; cursor:pointer; z-index:9000; box-shadow:0 0 20px rgba(255,215,0,0.5);" onclick="performEndGameRoleReveal()">Tap to Reveal Your Role</button>
@@ -969,71 +969,150 @@
                 return;
             }
             
-            // Check room limits
-            database.ref('game/roomLimits/' + roomId).once('value', (snapshot) => {
-                const limit = snapshot.val() || 24;
-                
-                // Count current PLAYERS in room (prod/host don't count toward limit)
-                database.ref('players').once('value', (playersSnapshot) => {
-                    let count = 0;
-                    playersSnapshot.forEach((child) => {
-                        const player = child.val();
-                        if (player.room === roomId && !player.isProdMember && !player.isHost) {
-                            count++;
-                        }
-                    });
-                    
-                    if (count >= limit) {
-                        showSimpleMessage('This room is full. Please choose another room.');
-                        return;
-                    }
-                    
-                    // Join room — batch room + roomSeat clear into one atomic write
-                    // so the room watcher never sees room=kitchen with a stale roomSeat.
-                    // Always read roomSeat from Firebase in case memory is stale (post-refresh).
-                    const _prevRoom = currentUser.room;
-                    const _prevRoomSeat = currentUser.roomSeat;
-                    if (_prevRoom && _prevRoom !== 'main' && _prevRoom !== 'waiting') {
-                        if (_prevRoomSeat) {
-                            database.ref('game/roomSeats/' + _prevRoom + '/' + _prevRoomSeat).remove();
-                        } else {
-                            // Memory was stale — read Firebase to clear the real seat
-                            database.ref('players/' + currentUser.id + '/roomSeat').once('value', (rs) => {
-                                const _fbRoomSeat = rs.val();
-                                if (_fbRoomSeat) database.ref('game/roomSeats/' + _prevRoom + '/' + _fbRoomSeat).remove();
-                            });
-                        }
-                    }
-                    currentUser.room = roomId;
-                    currentUser.roomSeat = null; // clear in memory immediately
-                    const _roomUpdates = {};
-                    _roomUpdates['players/' + currentUser.id + '/room'] = roomId;
-                    _roomUpdates['players/' + currentUser.id + '/roomSeat'] = null;
-                    if (roomId !== 'main' && currentUser.seat) {
-                        _roomUpdates['game/seats/' + currentUser.seat] = null;
-                    }
-                    database.ref().update(_roomUpdates);
-                    updatePlayerRoomDisplay();
-                    
-                    // Switch Agora audio/video channel
-                    if (typeof window.switchAgoraChannel === 'function') {
-                        window.switchAgoraChannel(roomId);
-                    }
-                    
-                    // Show/hide room overlay based on room
-                    if (roomId === 'main') {
-                        hideRoomOverlay();
-                    } else {
-                        // Get room seat limit and show overlay
-                        database.ref('game/roomLimits/' + roomId).once('value', (limitSnap) => {
-                            const limit = limitSnap.val() || 5;
-                            showRoomOverlay(roomId, limit);
-                            
-                            // Auto-assign first available seat in the room
-                            autoAssignRoomSeat(roomId, limit);
-                        });
-                    }
+            if (roomId === currentUser.room) return;
+            if (window._movingRooms) return; // a move is already under way
+
+            if (roomId === 'main') {
+                _moveToRoom('main', null);
+                return;
+            }
+
+            window._movingRooms = true;
+            database.ref('game/roomLimits/' + roomId).once('value').then((snap) => {
+                return _claimRoomSeat(roomId, window.roomLimitFor(roomId, snap.val()));
+            }).then((seatNum) => {
+                window._movingRooms = false;
+                if (!seatNum) {
+                    showSimpleMessage('This room is full. Please choose another room.');
+                    return;
+                }
+                // The host may have ended Talk Time while the seat was being claimed
+                if (gameState.phase !== 'talk') {
+                    _releaseRoomSeat(roomId, seatNum);
+                    return;
+                }
+                _moveToRoom(roomId, seatNum);
+            }).catch((err) => {
+                window._movingRooms = false;
+                console.error('Room move failed:', err);
+                showSimpleMessage('Could not change rooms. Please try again.');
+            });
+        }
+
+        // Claim one chair in a side room. Each chair is claimed in a single step on the
+        // server, so a room can never hold more players than it has chairs.
+        // Resolves to the chair number, or null when the room is full.
+        async function _claimRoomSeat(roomId, limit) {
+            const me = currentUser.id;
+            const claim = async (n, staleOwner) => {
+                const ref = database.ref('game/roomSeats/' + roomId + '/' + n);
+                const res = await ref.transaction((cur) => {
+                    if (cur === null || cur === undefined || cur === me || cur === staleOwner) return me;
+                    return undefined;
                 });
+                return res.committed && res.snapshot.val() === me;
+            };
+            for (let n = 1; n <= limit; n++) {
+                if (await claim(n)) return _keepRoomSeat(roomId, n);
+            }
+            // Looks full. A chair may still be held by someone who has left, so check again
+            // after a moment (long enough for anyone who just claimed one to arrive).
+            const holdsSeat = (players, id, n) => {
+                const p = players[id];
+                return !!p && p.room === roomId && p.roomSeat === n;
+            };
+            const look = async () => {
+                const [s, p] = await Promise.all([
+                    database.ref('game/roomSeats/' + roomId).once('value'),
+                    database.ref('players').once('value')
+                ]);
+                const seats = s.val() || {}, players = p.val() || {};
+                const stale = {};
+                for (let n = 1; n <= limit; n++) {
+                    if (seats[n] && !holdsSeat(players, seats[n], n)) stale[n] = seats[n];
+                }
+                return stale;
+            };
+            const first = await look();
+            if (!Object.keys(first).length) return null;
+            await new Promise(r => setTimeout(r, 1500));
+            const second = await look();
+            for (const n of Object.keys(second)) {
+                if (second[n] === first[n] && await claim(Number(n), second[n])) return _keepRoomSeat(roomId, Number(n));
+            }
+            return null;
+        }
+
+        function _keepRoomSeat(roomId, n) {
+            // Give the chair back if this player drops off without leaving the room
+            database.ref('game/roomSeats/' + roomId + '/' + n).onDisconnect().remove();
+            database.ref('players/' + currentUser.id + '/roomSeat').onDisconnect().remove();
+            return n;
+        }
+
+        function _releaseRoomSeat(roomId, n) {
+            const ref = database.ref('game/roomSeats/' + roomId + '/' + n);
+            ref.onDisconnect().cancel();
+            ref.transaction((cur) => (cur === currentUser.id || cur === null) ? null : undefined);
+        }
+
+        async function _ensureRoomSeat(room) {
+            if (window._movingRooms || currentUser.room !== room) return;
+            const mine = (await database.ref('players/' + currentUser.id + '/roomSeat').once('value')).val();
+            if (mine) { currentUser.roomSeat = mine; return; }
+            const lim = (await database.ref('game/roomLimits/' + room).once('value')).val();
+            const seat = await _claimRoomSeat(room, window.roomLimitFor(room, lim));
+            if (currentUser.room !== room) { if (seat) _releaseRoomSeat(room, seat); return; }
+            if (!seat) { _moveToRoom('main', null); return; }
+            currentUser.roomSeat = seat;
+            await database.ref('players/' + currentUser.id + '/roomSeat').set(seat);
+            repopulateRoomSeats(room);
+        }
+
+        // Move this player to a room. The main table chair stays theirs the whole time.
+        function _moveToRoom(roomId, roomSeat) {
+            const prevRoom = currentUser.room;
+            const prevSeat = currentUser.roomSeat;
+            if (prevRoom && prevRoom !== 'main' && prevRoom !== 'waiting') {
+                if (prevSeat) {
+                    _releaseRoomSeat(prevRoom, prevSeat);
+                } else {
+                    // Memory can be empty after a refresh — look up the real chair first
+                    database.ref('game/roomSeats/' + prevRoom).once('value', (s) => {
+                        s.forEach((c) => { if (c.val() === currentUser.id) _releaseRoomSeat(prevRoom, c.key); });
+                    });
+                }
+            }
+            currentUser.room = roomId;
+            currentUser.roomSeat = roomSeat;
+            database.ref().update({
+                ['players/' + currentUser.id + '/room']: roomId,
+                ['players/' + currentUser.id + '/roomSeat']: roomSeat
+            });
+            updatePlayerRoomDisplay();
+            if (roomId === 'main') {
+                hideRoomOverlay();
+                _confirmMainSeat();
+            } else {
+                database.ref('game/roomLimits/' + roomId).once('value', (snap) => {
+                    showRoomOverlay(roomId, window.roomLimitFor(roomId, snap.val()));
+                    setTimeout(() => repopulateRoomSeats(roomId), 100);
+                });
+            }
+        }
+
+        // Back at the main table: make sure the chair is still registered to this player.
+        // If someone else really has it, take the next free one instead of sharing it.
+        function _confirmMainSeat() {
+            const seat = currentUser.seat;
+            if (!seat) return;
+            database.ref('game/seats/' + seat).transaction((cur) => {
+                if (cur === null || cur === undefined || cur === currentUser.id) return currentUser.id;
+                return undefined;
+            }, (err, committed) => {
+                if (err || committed) return;
+                currentUser.seat = null;
+                database.ref('players/' + currentUser.id + '/seat').remove().then(() => _autoSitPresetPlayer());
             });
         }
 
@@ -1151,7 +1230,8 @@
         });
 
         // Listen for room changes from Firebase to update gold highlighting AND room overlay
-        database.ref('players/' + currentUser.id + '/room').on('value', (snapshot) => {
+        // window.currentUser: the shared currentUser has no ID yet while the page is still loading
+        database.ref('players/' + window.currentUser.id + '/room').on('value', (snapshot) => {
             const room = snapshot.val();
             if (room && currentUser) {
                 const oldRoom = currentUser.room;
@@ -1201,9 +1281,17 @@
                         }
                     }
                 } else {
+                    // Refreshing inside a side room gives up the chair there, so take one again.
+                    if (room !== 'turret') setTimeout(() => _ensureRoomSeat(room), 2000);
                     database.ref('game/roomLimits/' + room).once('value', (limitSnap) => {
-                        const limit = limitSnap.val() || 5;
-                        showRoomOverlay(room, limit);
+                        const limit = window.roomLimitFor(room, limitSnap.val());
+                        // On a page load the room screen may not be ready yet, so try again shortly
+                        const _open = (tries) => {
+                            if (currentUser.room !== room) return;
+                            if (typeof window.showRoomOverlay === 'function') window.showRoomOverlay(room, limit);
+                            else if (tries) setTimeout(() => _open(tries - 1), 200);
+                        };
+                        _open(50);
                     });
                     // Show breakout room name below the timer
                     const _roomNames = {
@@ -1253,7 +1341,7 @@
             // Initialize room overlay if not in main
             if (currentUser.room !== 'main') {
                 database.ref('game/roomLimits/' + currentUser.room).once('value', (limitSnap) => {
-                    const limit = limitSnap.val() || 5;
+                    const limit = window.roomLimitFor(currentUser.room, limitSnap.val());
                     showRoomOverlay(currentUser.room, limit);
                 });
             }
@@ -1341,6 +1429,12 @@
                     item.style.pointerEvents = 'auto';
                 });
             } else {
+                // Talk Time is over: bring anyone still in a side room back to the table.
+                // (Night and Breakfast move everyone themselves.)
+                if (phase && phase !== 'night' && phase !== 'breakfast' && currentUser.role === 'player'
+                    && currentUser.room && !['main', 'waiting', 'turret'].includes(currentUser.room)) {
+                    _moveToRoom('main', null);
+                }
                 messageEl.textContent = 'Room selection is only available during Talk Phase';
                 messageEl.style.color = '#bbb';
                 // Disable all room items
@@ -1864,6 +1958,23 @@
             }
         }
 
+        // Take the suggested chair if it exists and is free, otherwise the lowest free one.
+        async function _claimBreakfastSeat(suggested) {
+            const me = window.currentUser.id;
+            const limitSnap = await database.ref('game/roomLimits/main').once('value');
+            const limit = window.roomLimitFor('main', limitSnap.val());
+            const claim = async (n) => {
+                const res = await database.ref('game/seats/' + n).transaction((cur) =>
+                    (cur === null || cur === undefined || cur === me) ? me : undefined);
+                return res.committed && res.snapshot.val() === me;
+            };
+            if (suggested >= 1 && suggested <= limit && await claim(suggested)) return suggested;
+            for (let n = 1; n <= limit; n++) {
+                if (await claim(n)) return n;
+            }
+            return null;
+        }
+
         function acceptRoomInvite() {
             if (invitedRoom) {
                 console.log('🎯 Accepting invitation to room:', invitedRoom);
@@ -1971,7 +2082,15 @@
                                 console.error('🍳 Seat counter transaction failed:', error);
                                 return;
                             }
-                            const _targetSeat = snapshot.val();
+                            // The counter only suggests a chair. The chair itself is claimed in one
+                            // step on the server, and must exist and be free.
+                            _claimBreakfastSeat(snapshot.val()).then((_targetSeat) => {
+                            if (!_targetSeat) {
+                                window._breakfastSeatVisible = false;
+                                window.justAcceptedInvite = false;
+                                showSimpleMessage('Every chair at the table is taken. Ask the host to add a seat, then to invite you again.');
+                                return;
+                            }
                             console.log('🍳 Assigned breakfast seat number:', _targetSeat);
 
                             // Claim the seat in Firebase
@@ -2022,6 +2141,7 @@
                                 if (typeof window._refreshAVIcons === 'function') {
                                     setTimeout(window._refreshAVIcons, 500);
                                 }
+                            });
                             });
                         });
 
@@ -2148,9 +2268,11 @@
             if (!overlay) return;
             if (data && data.active && !smokeVoteLocked) { overlay.style.display = 'flex'; }
             if (data && data.revealActive) { overlay.style.display = 'none'; }
-            if (data && data.revealActive && data.currentRevealerId === currentUser.id) {
+            if (data && data.revealActive) {
+                // Show the button only on this player's turn, and take it away again if the
+                // host moves on — a leftover button would swallow the next space bar press.
                 const btn = document.getElementById('endgame-smoke-reveal-btn');
-                if (btn) btn.style.display = 'block';
+                if (btn) btn.style.display = data.currentRevealerId === currentUser.id ? 'block' : 'none';
             }
             if (!data || !data.active) {
                 overlay.style.display = 'none';
@@ -2869,7 +2991,8 @@
         // ============================================
         
         // Update current room display when it changes
-        database.ref('players/' + currentUser.id + '/room').on('value', (snapshot) => {
+        // window.currentUser: the shared currentUser has no ID yet while the page is still loading
+        database.ref('players/' + window.currentUser.id + '/room').on('value', (snapshot) => {
             if (snapshot.val()) {
                 currentUser.room = snapshot.val();
                 updatePlayerRoomDisplay();

@@ -1693,6 +1693,12 @@ function cancelTimer() {
                 'night': 'Night'
             };
             
+            // Everyone leaves their chairs for Night and Breakfast, so seating starts
+            // again from chair 1 and no side-room chair stays held.
+            if (phase === 'night' || phase === 'breakfast') {
+                database.ref('game').update({ breakfastSeatCounter: null, roomSeats: null });
+            }
+
             database.ref('game/phase').set(phase)
                 .then(() => {
                     document.getElementById('phase-name').textContent = phaseNames[phase];
@@ -3944,9 +3950,21 @@ function cancelTimer() {
         };
         
         window.removeSeatVisually = function(seatNum) {
-            database.ref('game/seats/' + seatNum).once('value', (seatSnapshot) => {
-                const playerId = seatSnapshot.val();
-                
+            Promise.all([
+                database.ref('game/seats/' + seatNum).once('value'),
+                database.ref('players').once('value')
+            ]).then(([seatSnapshot, everyone]) => {
+                // A chair counts as taken if anyone is sitting in it, even when the
+                // seat list has lost track of them.
+                let playerId = seatSnapshot.val();
+                const _all = everyone.val() || {};
+                if (!playerId || !_all[playerId]) {
+                    playerId = Object.keys(_all).find((id) => _all[id] && _all[id].seat === seatNum) || null;
+                }
+
+                // Picking someone for Circle of Truth must never remove a chair
+                if (!playerId && window.circleOfTruthSelectionMode) return;
+
                 if (playerId) {
                     database.ref('players/' + playerId).once('value', (playerSnapshot) => {
                         const player = playerSnapshot.val();
@@ -4327,7 +4345,7 @@ function cancelTimer() {
                 gym: parseInt(document.getElementById('limit-gym').value)
             };
             
-            database.ref('game/roomLimits').set(limits);
+            database.ref('game/roomLimits').update(limits); // update keeps the Turret's own limit
             console.log('Room limits saved:', limits);
         }
 
@@ -4474,7 +4492,7 @@ function cancelTimer() {
                 if (typeof window.hideRoomOverlay === 'function') window.hideRoomOverlay();
             } else {
                 database.ref('game/roomLimits/' + roomId).once('value', (snap) => {
-                    const limit = snap.val() || 5;
+                    const limit = window.roomLimitFor(roomId, snap.val());
                     if (typeof window.showRoomOverlay === 'function') {
                         window.showRoomOverlay(roomId, limit);
                         setTimeout(() => repopulateHostRoomSeats(roomId), 100);
@@ -4484,7 +4502,7 @@ function cancelTimer() {
         }
         window.joinMyRoom = joinMyRoom;
 
-        function hostJoinRoom(roomId) { window.hostCurrentRoom = roomId; updateHostRoomDisplay(); database.ref('players/host/room').set(roomId); const roomNames = { 'main': 'Main Roundtable', 'kitchen': 'Kitchen', 'library': 'Library', 'living': 'Living Room', 'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym', 'turret': 'The Turret' }; const currentRoomEl = document.getElementById('host-current-room'); if (currentRoomEl) currentRoomEl.textContent = roomNames[roomId] || roomId; if (roomId === 'main') { if (typeof window.hideRoomOverlay === 'function') window.hideRoomOverlay(); } else { database.ref('game/roomLimits/' + roomId).once('value', (snap) => { const limit = snap.val() || 5; if (typeof window.showRoomOverlay === 'function') { window.showRoomOverlay(roomId, limit); setTimeout(() => repopulateHostRoomSeats(roomId), 100); } }); } }
+        function hostJoinRoom(roomId) { window.hostCurrentRoom = roomId; updateHostRoomDisplay(); database.ref('players/host/room').set(roomId); const roomNames = { 'main': 'Main Roundtable', 'kitchen': 'Kitchen', 'library': 'Library', 'living': 'Living Room', 'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym', 'turret': 'The Turret' }; const currentRoomEl = document.getElementById('host-current-room'); if (currentRoomEl) currentRoomEl.textContent = roomNames[roomId] || roomId; if (roomId === 'main') { if (typeof window.hideRoomOverlay === 'function') window.hideRoomOverlay(); } else { database.ref('game/roomLimits/' + roomId).once('value', (snap) => { const limit = window.roomLimitFor(roomId, snap.val()); if (typeof window.showRoomOverlay === 'function') { window.showRoomOverlay(roomId, limit); setTimeout(() => repopulateHostRoomSeats(roomId), 100); } }); } }
 
         function updateHostRoomDisplay() {
             // Use window.hostCurrentRoom as source of truth — it's set by
@@ -4803,7 +4821,7 @@ function cancelTimer() {
                 rooms.forEach(room => {
                     const countEl = document.getElementById(`host-count-${room}`);
                     const playersEl = document.getElementById(`players-${room}`);
-                    const limit = limits[room] || 24;  // <-- MOVE THIS UP TO THE TOP
+                    const limit = window.roomLimitFor(room, limits[room]);
                     
                     if (countEl) {
                         const displayText = `${roomCounts[room]}/${limit}`;
