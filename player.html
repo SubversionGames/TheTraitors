@@ -2,31 +2,26 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Player - Subversion: The Traitors</title>
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="favicon.png">
     <link rel="stylesheet" href="styles.css">
+    <script src="ui.js"></script>
 </head>
 <body>
 
-    <!-- Mobile AV control bar — shown when player is seated on mobile.
+    <!-- Mobile AV control bar — shown on phones once seated.
          Replaces in-seat AV buttons which can be covered by adjacent seat elements. -->
-    <div id="mobile-av-bar"
-         style="display:none; position:fixed; top:8px; right:8px;
-                z-index:2000; flex-direction:column; gap:8px; align-items:center;">
+    <div id="mobile-av-bar" role="region" aria-label="Your microphone and camera">
         <button id="mobile-mic-btn"
-                onclick="event.stopPropagation(); window.toggleMic && window.toggleMic();"
-                style="width:44px; height:44px; border-radius:50%; border:2px solid rgba(255,255,255,0.5);
-                       cursor:pointer; background:rgba(40,40,40,0.9); display:flex;
-                       align-items:center; justify-content:center; touch-action:manipulation;">
+                onclick="event.stopPropagation(); window.toggleMic && window.toggleMic();" aria-label="Microphone">
             <svg viewBox="0 0 24 24" fill="white" width="20" height="20">
                 <path d="M12 15c1.66 0 3-1.34 3-3V6c0-1.66-1.34-3-3-3S9 4.34 9 6v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V6zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-2.08c3.39-.49 6-3.39 6-6.92h-2z"/>
             </svg>
         </button>
         <button id="mobile-cam-btn"
-                onclick="event.stopPropagation(); window.toggleCam && window.toggleCam();"
-                style="width:44px; height:44px; border-radius:50%; border:2px solid rgba(255,255,255,0.5);
-                       cursor:pointer; background:rgba(40,40,40,0.9); display:flex;
-                       align-items:center; justify-content:center; touch-action:manipulation;">
+                onclick="event.stopPropagation(); window.toggleCam && window.toggleCam();" aria-label="Camera">
             <svg viewBox="0 0 24 24" fill="white" width="20" height="20">
                 <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/>
             </svg>
@@ -34,9 +29,7 @@
     </div>
 
     <!-- Raise Hand button — shown when player is seated, H key toggles -->
-    <div id="raise-hand-btn" onclick="toggleRaiseHand()"
-         style="display:none; position:fixed; top:30px; z-index:1500; cursor:pointer; width:80px; height:80px; transition:filter 0.2s;"
-         title="Raise Hand (H)">
+    <button type="button" id="raise-hand-btn" onclick="toggleRaiseHand()" style="display:none;" title="Raise Hand (H)" aria-label="Raise hand" aria-pressed="false">
         <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;overflow:visible;">
             <defs>
                 <path id="topArc" d="M 12,44 A 28,28 0 0,1 68,44"/>
@@ -53,11 +46,12 @@
                           id="raise-hand-bot-text">HAND</textPath>
             </text>
         </svg>
-    </div>
+    </button>
 
-    <div class="game-interface">
+    <main class="game-interface">
+        <h1 class="sr-only">Subversion: The Traitors</h1>
         <!-- Timer/Phase Display (floating, centered) -->
-        <div class="timer-phase-display" id="timer-phase-display" style="display: none;">
+        <div class="timer-phase-display" id="timer-phase-display">
             <div class="phase-name" id="phase-name">Waiting to Start</div>
             <div class="timer" id="timer" style="display: none;">00:00</div>
         </div>
@@ -116,7 +110,7 @@
             </div>
 
             <!-- Tab System (Right Side) - PLAYER VERSION -->
-            <div class="tab-container">
+            <div class="tab-container" role="region" aria-label="Rooms and votes">
                 <!-- Tab Buttons (Players only see Rooms and Vote Count) -->
                 <div class="tab-buttons">
                     <button class="tab-button active" onclick="switchTab('rooms')">Rooms</button>
@@ -124,75 +118,76 @@
                 </div>
                 
                 <!-- Tab Content Panel -->
-                <div class="tab-content-panel" id="tab-panel">
+                <div class="tab-content-panel" id="tab-panel" tabindex="0" role="group" aria-label="Controls">
                     <!-- Rooms Tab -->
                     <div class="tab-content active" id="rooms">
-                        <h3>Travel to Room</h3>
+                        <h3 aria-level="2">Travel to Room</h3>
                         <p style="font-size: 0.85rem; color: #bbb; margin-bottom: 15px;" id="room-availability-message">
                             Room selection is only available during Talk Phase
                         </p>
                         <div class="room-list">
-                            <div class="room-item" onclick="playerJoinRoom('main')" id="room-item-main">
+                            <button type="button" class="room-item" onclick="playerJoinRoom('main')" id="room-item-main">
                                 <div class="room-name">
-                                    <span>Main Roundtable</span>
+                                    <span>Roundtable</span>
                                     <span class="room-count" id="player-count-main">0/24</span>
                                 </div>
                                 <div class="room-players" id="players-main"></div>
-                            </div>
-                            <div class="room-item" onclick="playerJoinRoom('kitchen')" id="room-item-kitchen">
+                            </button>
+                            <button type="button" class="room-item" onclick="playerJoinRoom('kitchen')" id="room-item-kitchen">
                                 <div class="room-name">
                                     <span>Kitchen</span>
                                     <span class="room-count" id="player-count-kitchen">0/5</span>
                                 </div>
                                 <div class="room-players" id="players-kitchen"></div>
-                            </div>
-                            <div class="room-item" onclick="playerJoinRoom('library')" id="room-item-library">
+                            </button>
+                            <button type="button" class="room-item" onclick="playerJoinRoom('library')" id="room-item-library">
                                 <div class="room-name">
                                     <span>Library</span>
                                     <span class="room-count" id="player-count-library">0/5</span>
                                 </div>
                                 <div class="room-players" id="players-library"></div>
-                            </div>
-                            <div class="room-item" onclick="playerJoinRoom('living')" id="room-item-living">
+                            </button>
+                            <button type="button" class="room-item" onclick="playerJoinRoom('living')" id="room-item-living">
                                 <div class="room-name">
                                     <span>Living Room</span>
                                     <span class="room-count" id="player-count-living">0/5</span>
                                 </div>
                                 <div class="room-players" id="players-living"></div>
-                            </div>
-                            <div class="room-item" onclick="playerJoinRoom('courtyard')" id="room-item-courtyard">
+                            </button>
+                            <button type="button" class="room-item" onclick="playerJoinRoom('courtyard')" id="room-item-courtyard">
                                 <div class="room-name">
                                     <span>Courtyard</span>
                                     <span class="room-count" id="player-count-courtyard">0/5</span>
                                 </div>
                                 <div class="room-players" id="players-courtyard"></div>
-                            </div>
-                            <div class="room-item" onclick="playerJoinRoom('bathroom')" id="room-item-bathroom">
+                            </button>
+                            <button type="button" class="room-item" onclick="playerJoinRoom('bathroom')" id="room-item-bathroom">
                                 <div class="room-name">
                                     <span>Bathroom</span>
                                     <span class="room-count" id="player-count-bathroom">0/3</span>
                                 </div>
                                 <div class="room-players" id="players-bathroom"></div>
-                            </div>
-                            <div class="room-item" onclick="playerJoinRoom('gym')" id="room-item-gym">
+                            </button>
+                            <button type="button" class="room-item" onclick="playerJoinRoom('gym')" id="room-item-gym">
                                 <div class="room-name">
                                     <span>Gym</span>
                                     <span class="room-count" id="player-count-gym">0/5</span>
                                 </div>
                                 <div class="room-players" id="players-gym"></div>
-                            </div>
+                            </button>
                         </div>
+                        <p class="tip">Need captions? Chrome can caption everyone live: Settings, Accessibility, Live Caption.</p>
                     </div>
 
-                    <!-- Vote Count Tab (Players see revealed votes only) -->
+
                     <div class="tab-content" id="vote-count">
-                        <h3>Vote Tallies</h3>
+                        <h3 aria-level="2">Vote Tallies</h3>
                         
                         <!-- First Vote Tally -->
                         <div class="vote-section">
                             <div class="vote-section-title">First Vote</div>
                             <div id="first-vote-tally-content" class="vote-section-content">
-                                <div style="color: #666;">No votes revealed yet</div>
+                                <div style="color:#C4C4C8;">No votes revealed yet</div>
                             </div>
                         </div>
                         
@@ -200,24 +195,28 @@
                         <div class="vote-section" id="second-vote-section" style="display: none;">
                             <div class="vote-section-title">Second Vote</div>
                             <div id="second-vote-tally-content" class="vote-section-content">
-                                <div style="color: #666;">No votes revealed yet</div>
+                                <div style="color:#C4C4C8;">No votes revealed yet</div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
+    </main>
+
+    <!-- The players' seats are added here -->
+    <section id="seat-area" aria-label="Players at the table"></section>
 
     <!-- Breakfast Overlay -->
-    <div class="overlay-screen breakfast-overlay" id="breakfast-overlay">
+    <div class="overlay-screen breakfast-overlay" id="breakfast-overlay" role="region" aria-label="Breakfast">
         <div class="overlay-message">
             Breakfast Has Begun
+            <div class="overlay-note">The host will invite you in shortly. Please stay on this page.</div>
         </div>
     </div>
     
     <!-- Night Overlay -->
-    <div class="overlay-screen night-overlay" id="night-overlay">
+    <div class="overlay-screen night-overlay" id="night-overlay" role="region" aria-label="Night">
         <div class="overlay-message">
             The Traitors Are Meeting In The Turret...
         </div>
@@ -225,24 +224,28 @@
 
     <!-- End Game: Smoke Vote Overlay -->
     <div id="smoke-vote-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.92); z-index:8000; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
-        <h2 style="color:#FFD700; font-size:2rem; margin-bottom:20px;">💨 Smoke Vote</h2>
+        <h2 style="color:#FFD700; font-size:2rem; margin-bottom:20px;">Smoke Vote</h2>
         <p style="color:#ccc; margin-bottom:30px; font-size:1.1rem;">What do you choose?</p>
         <div style="display:flex; gap:20px;">
             <button onclick="castSmokeVote('end')" id="smoke-end-btn" style="padding:18px 32px; font-size:1.2rem; font-weight:bold; background:#1a3a6b; border:3px solid #4169E1; border-radius:10px; color:white; cursor:pointer; min-width:160px;">End The Game</button>
             <button onclick="castSmokeVote('banish')" id="smoke-banish-btn" style="padding:18px 32px; font-size:1.2rem; font-weight:bold; background:#5a0010; border:3px solid #DC143C; border-radius:10px; color:white; cursor:pointer; min-width:160px;">Banish</button>
         </div>
-        <div id="smoke-vote-locked-msg" style="display:none; margin-top:20px; color:#4CAF50; font-size:1rem;">✅ Vote locked in!</div>
-        <button onclick="lockInSmokeVote()" id="smoke-lock-btn" style="display:none; margin-top:20px; padding:12px 28px; background:#4CAF50; border:none; border-radius:8px; color:white; font-weight:bold; font-size:1rem; cursor:pointer;">Lock In Vote</button>
+        <div class="vote-bar">
+        <div id="smoke-vote-locked-msg" style="display:none; margin-top:20px; color:#4CAF50; font-size:1rem;">Vote locked in!</div>
+        <button onclick="lockInSmokeVote()" id="smoke-lock-btn" disabled style="margin-top:20px; padding:12px 28px; background:#4CAF50; border:none; border-radius:8px; color:white; font-weight:bold; font-size:1rem; cursor:pointer;">Lock In Vote</button>
+        </div>
     </div>
 
     <!-- End Game: Banishment Vote Overlay -->
     <div id="banishment-vote-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.92); z-index:8000; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:30px;">
-        <h2 id="banishment-overlay-header" style="color:#DC143C; font-size:2rem; margin-bottom:8px;">🔥 Banishment</h2>
+        <h2 id="banishment-overlay-header" style="color:#DC143C; font-size:2rem; margin-bottom:8px;">Banishment</h2>
         <p style="color:#ccc; margin-bottom:20px; font-size:1rem;">Select who you are voting to banish.</p>
         <div id="banishment-player-pills" style="display:flex; flex-wrap:wrap; gap:12px; justify-content:center; max-width:500px; margin-bottom:20px;"></div>
+        <div class="vote-bar">
         <p id="banishment-vote-display" style="color:#4CAF50; font-weight:bold; margin-bottom:16px; font-size:1.1rem; min-height:1.5em;"></p>
         <button onclick="lockInBanishmentVote()" id="banishment-lock-btn" style="padding:12px 28px; background:#DC143C; border:none; border-radius:8px; color:white; font-weight:bold; font-size:1rem; cursor:pointer;" disabled>Lock In Vote</button>
-        <div id="banishment-locked-msg" style="display:none; margin-top:15px; color:#4CAF50; font-size:1rem;">✅ Vote locked in! Waiting for host...</div>
+        <div id="banishment-locked-msg" style="display:none; margin-top:15px; color:#4CAF50; font-size:1rem;">Vote locked in! Waiting for host...</div>
+        </div>
     </div>
 
     <!-- End Game: Smoke Vote Reveal Button -->
@@ -255,13 +258,14 @@
     <button id="endgame-role-reveal-btn" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); padding:16px 36px; background:linear-gradient(135deg,#4169E1,#DC143C); border:none; border-radius:10px; color:white; font-size:1.2rem; font-weight:bold; cursor:pointer; z-index:9000; box-shadow:0 0 20px rgba(255,215,0,0.5);" onclick="performEndGameRoleReveal()">Tap to Reveal Your Role</button>
 
     <!-- End Game: Winners Overlay -->
-    <div id="endgame-winners-names-display" style="display:none; position:fixed; top:100px; left:50%; transform:translateX(-50%); font-size:4rem; font-weight:900; text-align:center; z-index:9400; pointer-events:none; letter-spacing:0.04em; white-space:nowrap;"></div>
+    <div id="endgame-winners-names-display" role="region" aria-label="Winners" style="display:none;"></div>
 
     <!-- Room Invitation Modal -->
     <div class="modal" id="room-invite-modal">
         <div class="modal-content">
             <h2 id="room-invite-title" style="text-align: center;">You've Been Invited To A Room</h2>
             <div class="modal-buttons" style="justify-content: center;">
+                <button onclick="delayRoomInvite()" class="control-button">In a Moment</button>
                 <button onclick="this.disabled=true; acceptRoomInvite();" class="control-button primary" id="room-invite-enter-btn">Enter</button>
             </div>
         </div>
@@ -272,44 +276,33 @@
         <div class="modal-content">
             <h2>Enter Your Information</h2>
             <div style="margin: 20px 0;">
-                <label style="display: block; margin-bottom: 5px; font-weight: bold;">Display Name (max 12 characters):</label>
+                <label for="modal-name-input" style="display: block; margin-bottom: 5px; font-weight: bold;">Display Name (max 12 characters):</label>
                 <input type="text" id="modal-name-input" maxlength="12" placeholder="Enter your name" 
                        style="width: 100%; padding: 10px; font-size: 1rem; border-radius: 5px; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); color: white;">
             </div>
             <div style="margin: 20px 0;">
-                <label style="display: block; margin-bottom: 5px; font-weight: bold;">Pronouns (optional, max 20 characters):</label>
+                <label for="modal-pronouns-input" style="display: block; margin-bottom: 5px; font-weight: bold;">Pronouns (optional, max 20 characters):</label>
                 <input type="text" id="modal-pronouns-input" maxlength="20" placeholder="e.g., he/him, she/her, they/them" 
                        style="width: 100%; padding: 10px; font-size: 1rem; border-radius: 5px; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); color: white;">
             </div>
             <div class="modal-buttons">
-                <button onclick="submitNameAndPronouns()" class="control-button primary">Submit</button>
                 <button onclick="closeNamePronounsModal()" class="control-button">Cancel</button>
+                <button onclick="submitNameAndPronouns()" class="control-button primary">Submit</button>
             </div>
             <p id="name-pronouns-error" style="color: #ff6b6b; margin-top: 10px; display: none;"></p>
         </div>
     </div>
 
-    <!-- Voting Modal (legacy — kept for fallback) -->
-    <div class="modal" id="voting-modal" style="display:none;">
-        <div class="modal-content">
-            <h2>Cast Your Vote</h2>
-            <p>Click on a player's name to vote for them.</p>
-            <p id="your-vote-display" style="margin-top: 15px; font-weight: bold; color: #4CAF50;"></p>
-            <div class="modal-buttons">
-                <button onclick="lockInVote()" class="control-button primary" id="lock-vote-btn" disabled>Lock In Vote</button>
-                <button onclick="closeVotingModal()" class="control-button">Close</button>
-            </div>
-        </div>
-    </div>
-
     <!-- Vote Pill Overlay: shown during first-vote and second-vote phases -->
     <div id="vote-pill-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.93); z-index:8500; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:30px; box-sizing:border-box;">
-        <h2 id="vote-pill-title" style="color:#FFD700; font-size:2rem; margin-bottom:8px;">🗳️ Cast Your Vote</h2>
+        <h2 id="vote-pill-title" style="color:#FFD700; font-size:2rem; margin-bottom:8px;">Cast Your Vote</h2>
         <p id="vote-pill-subtitle" style="color:#ccc; margin-bottom:24px; font-size:1rem;">Select a player to vote for. Tap again to confirm.</p>
         <div id="vote-pill-buttons" style="display:flex; flex-wrap:wrap; gap:14px; justify-content:center; max-width:600px; margin-bottom:24px;"></div>
+        <div class="vote-bar">
         <p id="vote-pill-selection" style="color:#4CAF50; font-weight:bold; font-size:1.1rem; min-height:1.5em; margin-bottom:16px;"></p>
-        <button onclick="window.lockInPillVote && window.lockInPillVote()" id="vote-pill-lock-btn" style="padding:14px 32px; background:#4CAF50; border:none; border-radius:8px; color:white; font-weight:bold; font-size:1.1rem; cursor:pointer; opacity:0.4; pointer-events:none;">Lock In Vote</button>
-        <div id="vote-pill-locked-msg" style="display:none; margin-top:16px; color:#4CAF50; font-size:1rem;">✅ Vote locked in! Waiting for reveal...</div>
+        <button onclick="window.lockInPillVote && window.lockInPillVote()" id="vote-pill-lock-btn" style="padding:14px 32px; background:#4CAF50; border:none; border-radius:8px; color:white; font-weight:bold; font-size:1.1rem; cursor:pointer;" disabled>Lock In Vote</button>
+        <div id="vote-pill-locked-msg" style="display:none; margin-top:16px; color:#4CAF50; font-size:1rem;">Vote locked in! Waiting for reveal...</div>
+        </div>
     </div>
 
     <!-- Reveal Vote Instructions Modal -->
@@ -359,16 +352,14 @@
             try {
                 const result = await user.getIdTokenResult(true);
                 if (result.claims.player !== true) {
-                    alert('Unauthorized access');
-                    window.location.href = 'index.html';
+                    window.svLeave();
                     return;
                 }
                 sessionStorage.setItem('userRole', 'player');
                 console.log("🔐 Firebase: player auth confirmed");
             } catch (e) {
                 console.error("🔐 Auth check failed:", e);
-                alert('Unauthorized access');
-                window.location.href = 'index.html';
+                window.svLeave();
             }
         });
     </script>
@@ -561,7 +552,7 @@
                             const _frErrDiv = document.createElement('div');
                             _frErrDiv.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:#0a0a0f;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99999;';
                             _frErrDiv.innerHTML = '<h2 style="color:#DC143C;font-size:2rem;margin-bottom:16px;">Already Signed In</h2>'
-                                + '<p style="color:#ccc;font-size:1.1rem;text-align:center;max-width:400px;">' + _frPresetName + ' is already active on another device.<br><br>Please sign out from that device first, or contact production.</p>';
+                                + '<p style="color:#ccc;font-size:1.1rem;text-align:center;max-width:400px;">' + _frPresetName + ' is already signed in somewhere else.<br><br>If your browser closed or crashed, wait one minute and then try again. If you are signed in on another device, close it there first.</p><button type="button" class="control-button primary" style="margin-top:24px;padding:14px 32px;font-size:1.1rem;" onclick="location.reload()">Try Again</button>';
                             document.body.appendChild(_frErrDiv);
                             return;
                         }
@@ -731,7 +722,7 @@
                             const _errDiv = document.createElement('div');
                             _errDiv.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:#0a0a0f;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99999;';
                             _errDiv.innerHTML = '<h2 style="color:#DC143C;font-size:2rem;margin-bottom:16px;">Already Signed In</h2>'
-                                + '<p style="color:#ccc;font-size:1.1rem;text-align:center;max-width:400px;">' + _presetName + ' is already active on another device.<br><br>Please sign out from that device first, or contact production.</p>';
+                                + '<p style="color:#ccc;font-size:1.1rem;text-align:center;max-width:400px;">' + _presetName + ' is already signed in somewhere else.<br><br>If your browser closed or crashed, wait one minute and then try again. If you are signed in on another device, close it there first.</p><button type="button" class="control-button primary" style="margin-top:24px;padding:14px 32px;font-size:1.1rem;" onclick="location.reload()">Try Again</button>';
                             document.body.appendChild(_errDiv);
                             return;
                         }
@@ -1675,12 +1666,12 @@
                     const playersEl = document.getElementById(`players-${room}`);
                     if (!playersEl) return;
                     if (roomPlayers[room].length === 0) {
-                        playersEl.innerHTML = '<div style="color:#666;font-size:0.8rem;">Empty</div>';
+                        playersEl.innerHTML = '<div style="color:#C4C4C8;font-size:0.8rem;">Empty</div>';
                     } else {
                         playersEl.innerHTML =
                             `<div style='display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;'>` +
                             roomPlayers[room].map(e => {
-                                const _star   = e.isProd ? ' <span style="color:#9370DB;font-size:0.7rem;">★</span>' : '';
+                                const _star   = e.isProd ? ' <span class="host-tag">Host</span>' : '';
                                 const _camIcon = e.isObserver ? '' : _camSvg(e.videoMuted);
                                 return `<div style='color:#ccc;font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0;'>• ${e.name}${_star}${_micSvg(e.audioMuted)}${_camIcon}</div>`;
                             }).join('') +
@@ -1881,7 +1872,7 @@
                         
                         // Update invitation message
                         document.getElementById('room-invite-title').textContent = 
-                            `${hostName} has invited you to a room`;
+                            `${hostName} has invited you to ${_inviteName()}`;
                         
                         if (invitedRoom !== 'turret') { hideWaitingRoomOverlay(); }
                         
@@ -1938,9 +1929,6 @@
                 btn.textContent = 'Reveal Role (SPACE)';
                 btn.style.cssText = `
                     position: fixed;
-                    bottom: 80px;
-                    left: 50%;
-                    transform: translateX(-50%);
                     padding: 15px 30px;
                     background: #DC143C;
                     color: white;
@@ -1973,6 +1961,23 @@
                 if (await claim(n)) return n;
             }
             return null;
+        }
+
+        // What the invitation is for, in words
+        function _inviteName() {
+            const names = { kitchen: 'the Kitchen', library: 'the Library', living: 'the Living Room', courtyard: 'the Courtyard',
+                bathroom: 'the Bathroom', gym: 'the Gym', turret: 'the Turret' };
+            const phase = window._currentPhase || sessionStorage.getItem('currentPhase') || '';
+            return names[invitedRoom] || (phase === 'breakfast' ? 'Breakfast' : 'the Roundtable');
+        }
+        // Not ready yet: put the window away and leave a button to go in with
+        function delayRoomInvite() {
+            const modal = document.getElementById('room-invite-modal');
+            modal.classList.remove('visible');
+            modal.style.display = 'none';
+            const wait = svSay('Your invitation to ' + _inviteName() + ' is waiting.', { button: 'Enter', stay: true, onClick: acceptRoomInvite });
+            const ref = database.ref('players/' + window.currentUser.id + '/invitedTo');
+            const gone = ref.on('value', (s) => { if (!s.val()) { wait.remove(); ref.off('value', gone); } });
         }
 
         function acceptRoomInvite() {
@@ -2225,11 +2230,6 @@
             voteConfirmCallback = null;
         }
 
-        function closeVotingModal() {
-            document.getElementById('voting-modal').classList.remove('visible');
-        }
-
-
         // ============================================
         // END GAME - SMOKE VOTE (PLAYER SIDE)
         // ============================================
@@ -2244,7 +2244,7 @@
             if (endBtn) { endBtn.style.opacity = choice === 'end' ? '1' : '0.4'; endBtn.style.borderWidth = choice === 'end' ? '4px' : '2px'; }
             if (banishBtn) { banishBtn.style.opacity = choice === 'banish' ? '1' : '0.4'; banishBtn.style.borderWidth = choice === 'banish' ? '4px' : '2px'; }
             const lockBtn = document.getElementById('smoke-lock-btn');
-            if (lockBtn) lockBtn.style.display = 'inline-block';
+            if (lockBtn) lockBtn.disabled = false;
         }
 
         function lockInSmokeVote() {
@@ -2259,7 +2259,8 @@
             const lockMsg = document.getElementById('smoke-vote-locked-msg');
             const lockBtn = document.getElementById('smoke-lock-btn');
             if (lockMsg) lockMsg.style.display = 'block';
-            if (lockBtn) lockBtn.style.display = 'none';
+            if (lockBtn) lockBtn.disabled = true;
+            svLocked('smoke-vote-overlay', mySmokeVote === 'end' ? 'End The Game' : 'Banish');
         }
 
         database.ref('game/endGame/smokeVote').on('value', (snapshot) => {
@@ -2280,7 +2281,8 @@
                 const lockMsg = document.getElementById('smoke-vote-locked-msg');
                 const lockBtn = document.getElementById('smoke-lock-btn');
                 if (lockMsg) lockMsg.style.display = 'none';
-                if (lockBtn) lockBtn.style.display = 'none';
+                if (lockBtn) lockBtn.disabled = true;
+                svLocked('smoke-vote-overlay', '');
                 const btn = document.getElementById('endgame-smoke-reveal-btn');
                 if (btn) btn.style.display = 'none';
             }
@@ -2292,7 +2294,7 @@
             btn.style.display = 'none';
             database.ref('game/endGame/smokeVote/votes/' + currentUser.id).once('value', (snap) => {
                 const choice = snap.val();
-                const color  = choice === 'end' ? '#4169E1' : '#DC143C';
+                const color  = choice === 'end' ? '#9DB4FF' : '#FF6B81';
                 database.ref('game/endGame/smokeReveal').set({
                     playerId:     currentUser.id,
                     playerSeat:   currentUser.seat,
@@ -2323,10 +2325,11 @@
                 if (data && data.active && !data.revealed && !banishmentVoteLocked[voteKey]) {
                     banishmentVoteTieKey   = voteKey;
                     overlay.style.display  = 'flex';
+                    svLocked('banishment-vote-overlay', '');
                     const msg = document.getElementById('banishment-locked-msg');
                     if (msg) {
                         msg.style.display  = 'none';
-                        msg.textContent    = '✅ Vote locked in! Waiting for host...';
+                        msg.textContent    = 'Vote locked in! Waiting for host...';
                         msg.style.color    = '#4CAF50'; // reset to default green
                     }
                     const display = document.getElementById('banishment-vote-display');
@@ -2341,7 +2344,7 @@
                         if (pills) pills.innerHTML = '';
 
                         if (voteKey === 'banishmentTie') {
-                            if (header) header.textContent = '🔥 Second Banishment';
+                            if (header) header.textContent = 'Second Banishment';
                             database.ref('game/endGame/banishTiedSeats').once('value', (tiedSnap) => {
                                 const tiedSeats = tiedSnap.val() || [];
                                 database.ref('players').once('value', (pSnap) => {
@@ -2358,7 +2361,7 @@
                                 });
                             });
                         } else {
-                            if (header) header.textContent = '🔥 Banishment';
+                            if (header) header.textContent = 'Banishment';
                             database.ref('players').once('value', (pSnap) => {
                                 if (pills) pills.innerHTML = '';
                                 pSnap.forEach((child) => {
@@ -2390,7 +2393,7 @@
                     const msg     = document.getElementById('banishment-locked-msg');
                     if (msg) {
                         msg.style.display  = 'none';
-                        msg.textContent    = '✅ Vote locked in! Waiting for host...';
+                        msg.textContent    = 'Vote locked in! Waiting for host...';
                         msg.style.color    = '#4CAF50'; // restore default green
                     }
                     const revBtn  = document.getElementById('endgame-banish-reveal-btn');
@@ -2405,7 +2408,7 @@
             btn.textContent   = player.name;
             btn.dataset.seat  = player.seat;
             btn.dataset.name  = player.name;
-            btn.style.cssText = 'padding:12px 20px;background:rgba(220,20,60,0.15);border:2px solid #DC143C;border-radius:50px;color:white;cursor:pointer;font-size:1rem;font-weight:bold;transition:all 0.2s;min-width:100px;';
+            btn.style.cssText = 'padding:14px 22px;background:rgba(220,20,60,0.15);border:2px solid #DC143C;border-radius:10px;color:white;cursor:pointer;font-size:1.1rem;font-weight:bold;transition:all 0.2s;min-width:120px;';
             btn.onmouseover = () => { if (!banishmentVoteLocked[voteKey]) btn.style.background = 'rgba(220,20,60,0.4)'; };
             btn.onmouseout  = () => { if (myBanishmentVote !== btn.dataset.seat) btn.style.background = 'rgba(220,20,60,0.15)'; };
             btn.onclick = () => {
@@ -2440,6 +2443,8 @@
             const lockBtn = document.getElementById('banishment-lock-btn');
             if (msg) msg.style.display = 'block';
             if (lockBtn) lockBtn.disabled = true;
+            const _picked = document.querySelector('#banishment-player-pills button[data-seat="' + myBanishmentVote + '"]');
+            svLocked('banishment-vote-overlay', _picked ? _picked.dataset.name : '');
         }
 
         function closeBanishmentOverlay() {
@@ -2594,35 +2599,6 @@
             if (rb && rb.style.display === 'block') { e.preventDefault(); performEndGameRoleReveal(); return; }
         });
 
-        function lockInVote() {
-            if (myVote) {
-                myVoteLocked = true;
-                database.ref('game/firstVote/votes/' + currentUser.id).set(myVote);
-                database.ref('game/firstVote/locked/' + currentUser.id).set(true);
-                
-                // Show vote on own seat
-                showVoteOnSeat(currentUser.seat, myVote, true);
-                
-                closeVotingModal();
-                alert('Vote locked in!');
-            }
-        }
-
-        // Handle clicking player names to vote
-        document.addEventListener('click', function(e) {
-            if (e.target.classList.contains('player-name') && e.target.classList.contains('clickable-name')) {
-                const seatId = e.target.id.replace('name-', '');
-                const seatNumber = parseInt(seatId);
-                
-                // Check if voting is active
-                if (gameState.voting && gameState.voting.active && !myVoteLocked) {
-                    myVote = seatNumber;
-                    document.getElementById('your-vote-display').textContent = `You are voting for: ${e.target.textContent}`;
-                    document.getElementById('lock-vote-btn').disabled = false;
-                }
-            }
-        });
-        
         // Listen for voting phase (but don't show on initial load)
         let hasLoadedVoting = false;
 
@@ -2775,7 +2751,7 @@
                 // CRITICAL SAFETY CHECK
                 if (!currentUser.id) {
                     console.error('❌ ERROR: currentUser.id is not set! Cannot update name.');
-                    alert('Error: Player ID not found. Please refresh the page.');
+                    svSay('Error: Player ID not found. Please refresh the page.');
                     return;
                 }
                 
@@ -2890,7 +2866,7 @@
 
                 }).catch(error => {
                     console.error('❌ Error updating player name:', error);
-                    alert('Error updating name. Please try again.');
+                    svSay('Error updating name. Please try again.');
                 });
                 return;
             }
@@ -3318,9 +3294,6 @@
         function _updateRaiseHandButtonPosition() {
             const btn = document.getElementById('raise-hand-btn');
             if (!btn) return;
-            const _isMob = window.innerWidth <= 600;
-            const leftSectionWidth = window.innerWidth * (_isMob ? 0.06 : 0.12);
-            btn.style.left = (leftSectionWidth + (_isMob ? 6 : 12)) + 'px';
         }
 
         function _applyHandState(raised, skipFirebase) {
@@ -3331,6 +3304,7 @@
             }
             const btn = document.getElementById('raise-hand-btn');
             if (!btn) return;
+            btn.setAttribute('aria-pressed', String(!!raised));
             const circle = btn.querySelector('#raise-hand-circle');
             if (circle) {
                 circle.setAttribute('fill',   raised ? 'rgba(255,200,0,0.4)'  : 'rgba(255,255,255,0.15)');
@@ -3373,23 +3347,15 @@
             return window.innerWidth <= 600 || (window.innerHeight <= 500 && window.innerWidth <= 1024);
         }
         function _showMobileAVBar() {
-            if (!_isMobileDevice()) return;
             const bar = document.getElementById('mobile-av-bar');
-            if (bar) bar.style.display = 'flex';
+            if (bar) bar.classList.add('on');
         }
         function _hideMobileAVBar() {
             const bar = document.getElementById('mobile-av-bar');
-            if (bar) bar.style.display = 'none';
-        }
-        function _updateMobileAVBar(micMuted, camMuted) {
-            const micBtn = document.getElementById('mobile-mic-btn');
-            const camBtn = document.getElementById('mobile-cam-btn');
-            if (micBtn) micBtn.style.background = micMuted ? 'rgba(80,80,80,0.9)' : 'rgba(220,20,60,0.85)';
-            if (camBtn) camBtn.style.background = camMuted ? 'rgba(80,80,80,0.9)' : 'rgba(30,100,200,0.85)';
+            if (bar) bar.classList.remove('on');
         }
         window._showMobileAVBar   = _showMobileAVBar;
         window._hideMobileAVBar   = _hideMobileAVBar;
-        window._updateMobileAVBar = _updateMobileAVBar;
 
         // Reposition on resize
         window.addEventListener('resize', _updateRaiseHandButtonPosition, { passive: true });
@@ -3434,8 +3400,8 @@
         <h2 id="confirmation-title" style="text-align: center;"></h2>
         <p id="confirmation-message" style="text-align: center;"></p>
             <div style="display: flex; gap: 10px; margin-top: 20px;">
-                <button id="confirmation-confirm-btn" class="control-button primary" style="flex: 1;"></button>
                 <button onclick="closeConfirmationModal()" class="control-button" style="flex: 1;">Cancel</button>
+                <button id="confirmation-confirm-btn" class="control-button primary" style="flex: 1;"></button>
             </div>
         </div>
     </div>
@@ -3443,15 +3409,15 @@
     <!-- Tiebreaker Wheel Modal (Player View - Read Only) -->
     <div class="modal" id="player-tiebreaker-wheel-modal" style="display: none;">
         <div class="modal-content" style="max-width: 600px; text-align: center;">
-            <h2 style="color: #FFD700; margin-bottom: 20px;">🎡 TIEBREAKER WHEEL 🎡</h2>
+            <h2 style="color: #FFD700; margin-bottom: 20px;">Tiebreaker Wheel</h2>
             <p style="color: #bbb; margin-bottom: 15px;">The host is determining the final elimination...</p>
-            <div style="position: relative; width: 500px; height: 500px; margin: 0 auto;">
+            <div class="wheel-box">
                 <canvas id="player-wheel-canvas" width="500" height="500" style="transition: transform 0.05s;"></canvas>
                 <!-- Pointer at top -->
                 <div style="position: absolute; top: -20px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 30px solid #DC143C; z-index: 10;"></div>
             </div>
-            <div id="player-wheel-result" style="margin-top: 20px; font-size: 2rem; font-weight: bold; color: #FFD700; min-height: 60px;"></div>
-            <p style="color: #888; margin-top: 15px; font-size: 0.9rem;">The host will close this wheel when ready.</p>
+            <div id="player-wheel-result" class="wheel-result" role="status"></div>
+            <p style="color:#C4C4C8; margin-top: 15px; font-size: 0.9rem;">The host will close this wheel when ready.</p>
         </div>
     </div>
 

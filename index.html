@@ -4,10 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Subversion: The Traitors</title>
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="favicon.png">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body class="landing-page">
-    <div class="landing-container">
+    <main class="landing-container">
         <h1 class="game-title">SUBVERSION: THE TRAITORS</h1>
         <p class="game-subtitle">Choose Your Role</p>
         
@@ -15,20 +17,22 @@
             <!-- Host Login -->
             <div class="role-card">
                 <h2>Production</h2>
-                <input type="password" id="host-password" placeholder="Enter Host Password" class="password-input">
+                <label class="password-label" for="host-password">Host Password</label>
+                <input type="password" id="host-password" class="password-input" autocomplete="current-password" aria-describedby="host-error">
+                <p class="error-message" id="host-error" role="alert"></p>
                 <button onclick="loginAsHost()" class="role-button host-button">Enter as Host</button>
-                <p class="error-message" id="host-error"></p>
             </div>
 
             <!-- Player Login -->
             <div class="role-card">
                 <h2>Player</h2>
-                <input type="password" id="player-password" placeholder="Enter Player Password" class="password-input">
+                <label class="password-label" for="player-password">Player Password</label>
+                <input type="password" id="player-password" class="password-input" autocomplete="current-password" aria-describedby="player-error">
+                <p class="error-message" id="player-error" role="alert"></p>
                 <button onclick="loginAsPlayer()" class="role-button player-button">Enter as Player</button>
-                <p class="error-message" id="player-error"></p>
             </div>
         </div>
-    </div>
+    </main>
 
     <!-- Firebase SDKs -->
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -52,7 +56,9 @@
             errorEl.textContent = '';
 
             // Show loading state
-            const btn = errorEl.previousElementSibling;
+            const btn = errorEl.nextElementSibling;
+            const box = errorEl.previousElementSibling;
+            box.removeAttribute('aria-invalid');
             const origText = btn ? btn.textContent : '';
             if (btn) { btn.textContent = loadingText || 'Checking...'; btn.disabled = true; }
 
@@ -75,9 +81,12 @@
                     // 401 = wrong password, anything else = server error
                     const data = await resp.json().catch(() => ({}));
                     errorEl.textContent = resp.status === 401
-                        ? 'Incorrect password'
+                        ? 'That password is not right. Please try again.'
                         : (data.error || 'Server error — please try again');
                     errorEl.style.display = 'block';
+                    box.setAttribute('aria-invalid', 'true');
+                    box.focus();
+                    box.select();
                     return;
                 }
 
@@ -124,6 +133,15 @@
 
         // Allow Enter key to submit
         document.addEventListener('DOMContentLoaded', function() {
+            try {
+                const msg = sessionStorage.getItem('loginMessage');
+                if (msg) {
+                    sessionStorage.removeItem('loginMessage');
+                    const el = document.getElementById('player-error');
+                    el.textContent = msg;
+                    el.style.display = 'block';
+                }
+            } catch (e) {}
             document.getElementById('host-password').addEventListener('keypress', function(e) {
                 if (e.key === 'Enter') loginAsHost();
             });

@@ -11,7 +11,9 @@
       "functions/**",
       "database.rules.json",
       "*.mjs",
-      "ngrok"
+      "ngrok",
+      "SVTr Shield.png",
+      "Subversion Background.png"
     ],
     "headers": [
       {
@@ -38,6 +40,15 @@
           {
             "key": "Cache-Control",
             "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(jpg|png|mp3|ttf|woff2)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=604800"
           }
         ]
       }

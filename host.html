@@ -2,11 +2,31 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Host - Subversion: The Traitors</title>
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="favicon.png">
     <link rel="stylesheet" href="styles.css">
+    <script src="ui.js"></script>
 </head>
 <body>
+    <!-- Mobile AV control bar — shown on phones once seated.
+         Replaces in-seat AV buttons which can be covered by adjacent seat elements. -->
+    <div id="mobile-av-bar" role="region" aria-label="Your microphone and camera">
+        <button id="mobile-mic-btn"
+                onclick="event.stopPropagation(); window.toggleMic && window.toggleMic();" aria-label="Microphone">
+            <svg viewBox="0 0 24 24" fill="white" width="20" height="20">
+                <path d="M12 15c1.66 0 3-1.34 3-3V6c0-1.66-1.34-3-3-3S9 4.34 9 6v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V6zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-2.08c3.39-.49 6-3.39 6-6.92h-2z"/>
+            </svg>
+        </button>
+        <button id="mobile-cam-btn"
+                onclick="event.stopPropagation(); window.toggleCam && window.toggleCam();" aria-label="Camera">
+            <svg viewBox="0 0 24 24" fill="white" width="20" height="20">
+                <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/>
+            </svg>
+        </button>
+    </div>
+
 
     <!-- Floating mic button for SVTr3Prod observers (no seat = no seat mic button) -->
     <div id="obs-mic-btn" onclick="window.toggleMic && window.toggleMic()"
@@ -34,7 +54,8 @@
         </svg>
     </div>
 
-    <div class="game-interface">
+    <main class="game-interface">
+        <h1 class="sr-only">Subversion: The Traitors, Host</h1>
         <!-- Timer/Phase Display (floating, centered with Host seat) -->
         <div class="timer-phase-display" id="timer-phase-display">
             <div class="phase-name" id="phase-name"></div>
@@ -83,44 +104,42 @@
             </div>
 
             <!-- Tab System (Right Side) - REBUILT FROM SCRATCH -->
-            <div class="tab-container">
+            <div class="tab-container" role="region" aria-label="Host controls">
                 <!-- Tab Buttons -->
                 <div class="tab-buttons">
                     <button class="tab-button active" onclick="switchTab('game-controls')">Game Controls</button>
                     <button class="tab-button" onclick="switchTab('rooms')">Rooms</button>
                     <button class="tab-button" onclick="switchTab('vote-count')">Vote Count</button>
                     <button class="tab-button" onclick="switchTab('waiting-room')">Waiting Room</button>
-                    <button class="tab-button" onclick="switchTab('end-game-tab')" style="background:linear-gradient(135deg,#8B0000,#DC143C);color:white;">End Game</button>
+                    <button class="tab-button" onclick="switchTab('end-game-tab')">End Game</button>
                 </div>
                 
                 <!-- Tab Content Panel -->
-                <div class="tab-content-panel" id="tab-panel">
+                <div class="tab-content-panel" id="tab-panel" tabindex="0" role="group" aria-label="Controls">
                     <!-- Viewer Mode Toggle (Always Visible - Floats in top right of panel) -->
-                    <div style="position: absolute; top: 20px; right: 15px; z-index: 100; display: flex; align-items: center; gap: 10px;">
-                        <span style="font-size: 14px; color: #bbb;">Viewer Mode</span>
-                        <label class="toggle-switch">
+                    <div class="viewer-row">
+                        <label for="viewer-mode-toggle"><strong>Viewer Mode</strong><small>Hides votes from you until they are revealed</small></label>
+                        <span class="toggle-switch">
                             <input type="checkbox" id="viewer-mode-toggle" onchange="toggleViewerMode()">
-                            <span class="toggle-slider"></span>
-                        </label>
+                            <label for="viewer-mode-toggle" class="toggle-slider" aria-hidden="true"></label>
+                        </span>
                     </div>
                     <!-- Game Controls Tab -->
                     <div class="tab-content active" id="game-controls">
-                        <h3>Game Controls</h3>
+                        <h3 aria-level="2">Game Controls</h3>
                         
                         <!-- General Section -->
                         <div class="control-section">
-                            <h4>General</h4>
+                            <h4 aria-level="3">Timer</h4>
                             
                             <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                                <button onclick="const _tm=document.getElementById('timer-modal');_tm.classList.add('visible');_tm.style.display='flex';" class="control-button" style="flex: 1;">Set Timer</button>
-                                <button onclick="startTimer()" class="control-button" style="flex: 1;" id="start-timer-btn">Start Timer</button>
+                                <button onclick="const _tm=document.getElementById('timer-modal');_tm.classList.add('visible');_tm.style.display='flex';" class="control-button" style="flex: 1.3;">Set Timer</button>
+                                <button onclick="toggleTimer()" class="control-button timer-toggle" style="flex: 1;">Start</button>
+                                <button onclick="cancelTimer()" class="control-button" style="flex: 1;">Cancel</button>
                             </div>
+                            <p class="tip timer-hint" style="margin:-4px 0 12px;"></p>
                             
-                            <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                                <button onclick="pauseTimer()" class="control-button" style="flex: 1;" id="pause-timer-btn">Pause Timer</button>
-                                <button onclick="cancelTimer()" class="control-button" style="flex: 1;" id="cancel-timer-btn">Cancel Timer</button>
-                            </div>
-                            
+                            <h4 aria-level="3">Microphones and Cameras</h4>
                             <div style="display: flex; gap: 10px;">
                                 <button onclick="muteAllPlayers()" class="control-button" style="flex: 1;" id="mute-all-btn">Mute All</button>
                                 <button onclick="disableAllCameras()" class="control-button" style="flex: 1;" id="cameras-off-btn">Cameras Off</button>
@@ -129,50 +148,47 @@
 
                             <!-- Per-player mute controls (collapsible) -->
                             <div style="width:100%;height:1px;background:rgba(255,255,255,0.15);margin:12px 0;"></div>
-                            <div onclick="toggleIndividualMute()"
-                                 style="display:flex;justify-content:space-between;align-items:center;
-                                        margin-bottom:6px;cursor:pointer;user-select:none;"
-                                 title="Click to expand/collapse">
-                                <span style="font-size:0.8rem;color:#aaa;font-weight:600;letter-spacing:0.05em;">INDIVIDUAL MUTE</span>
+                            <button type="button" class="fold-button" onclick="toggleIndividualMute()" id="individual-mute-btn" aria-expanded="true" aria-controls="per-player-mute-list">
+                                <span style="font-size:0.8rem;color:#C4C4C8;font-weight:600;letter-spacing:0.05em;">INDIVIDUAL MUTE</span>
                                 <span id="individual-mute-chevron"
-                                      style="font-size:0.7rem;color:#666;transition:transform 0.2s;">▲</span>
-                            </div>
+                                      style="font-size:0.7rem;color:#C4C4C8;transition:transform 0.2s;">▲</span>
+                            </button>
                             <div id="per-player-mute-list"
                                  style="max-height:220px;overflow-y:auto;display:flex;
                                         flex-direction:column;gap:4px;">
-                                <div style="color:#555;font-size:0.8rem;">No players seated</div>
+                                <div style="color:#C4C4C8;font-size:0.8rem;">No players seated</div>
                             </div>
 
                             <!-- Roundtable Gong -->
                             <div style="width: 100%; height: 1px; background: rgba(255,255,255,0.2); margin: 15px 0;"></div>
                             <button onclick="triggerRoundtableGong()" class="control-button primary" style="width: 100%; font-size: 1.1rem; padding: 12px;">
-                                Return To Roundtable Gong
+                                Play Gong
                             </button>
                         </div>
 
                         <!-- Phase Controls -->
                         <div class="control-section">
-                            <h4>Game Phases</h4>
-                            <button onclick="startGame()" class="control-button primary" style="width: 100%; margin-bottom: 10px;">
+                            <h4 aria-level="3">Game Phases</h4>
+                            <button onclick="startGame()" class="control-button phase-button" data-phase="lobby" style="width: 100%; margin-bottom: 10px;">
                                 Lobby (Pre-Game)
                             </button>
-                            <button onclick="setPhase('breakfast')" class="control-button" style="width: 100%; margin-bottom: 10px;">
+                            <button onclick="setPhase('breakfast')" class="control-button phase-button" data-phase="breakfast" style="width: 100%; margin-bottom: 10px;">
                                 Breakfast
                             </button>
-                            <button onclick="setPhase('talk')" class="control-button" style="width: 100%; margin-bottom: 10px;">
+                            <button onclick="setPhase('talk')" class="control-button phase-button" data-phase="talk" style="width: 100%; margin-bottom: 10px;">
                                 Talk Time
                             </button>
-                            <button onclick="setPhase('deliberation')" class="control-button" style="width: 100%; margin-bottom: 10px;">
+                            <button onclick="setPhase('deliberation')" class="control-button phase-button" data-phase="deliberation" style="width: 100%; margin-bottom: 10px;">
                                 Roundtable
                             </button>
-                            <button onclick="setPhase('night')" class="control-button danger" style="width: 100%; margin-bottom: 10px;">
+                            <button onclick="setPhase('night')" class="control-button phase-button" data-phase="night" style="width: 100%; margin-bottom: 10px;">
                                 Night Phase
                             </button>
                         </div>
                         
                         <!-- Seat Controls -->
                         <div class="control-section">
-                            <h4>Seat Controls</h4>
+                            <h4 aria-level="3">Seat Controls</h4>
                             <p style="font-size: 0.85rem; color: #bbb; margin-bottom: 10px;">
                                 Available at any time during the game
                             </p>
@@ -180,13 +196,13 @@
                                 Kick Player from Seat
                             </button>
                             <button onclick="toggleSeatRemoveMode()" class="control-button danger" style="width: 100%;" id="remove-seat-btn">
-                                Toggle Seat Remove Mode
+                                Remove a Seat
                             </button>
                         </div>
 
                         <!-- HAND RAISE QUEUE -->
                         <div class="control-section" id="hand-queue-section" style="margin-top: 20px;">
-                            <h4 style="margin-bottom: 10px;">✋ Hand Queue</h4>
+                            <h4 aria-level="3" style="margin-bottom: 10px;">Hand Queue</h4>
                             <div id="hand-queue-list" style="
                                 min-height: 40px;
                                 background: rgba(255,255,255,0.04);
@@ -196,7 +212,7 @@
                                 font-size: 0.9rem;
                                 color: #bbb;
                             ">
-                                <div id="hand-queue-empty" style="color:#555; font-style:italic;">No hands raised</div>
+                                <div id="hand-queue-empty" style="color:#C4C4C8; font-style:italic;">No hands raised</div>
                             </div>
                         </div>
 
@@ -210,110 +226,110 @@
 
                     <!-- Rooms Tab -->
                     <div class="tab-content" id="rooms">
-                        <h3>Travel to Room</h3>
+                        <h3 aria-level="2">Travel to Room</h3>
                         <div class="room-list">
-                            <div class="room-item" onclick="joinMyRoom('main')" id="host-room-item-main">
+                            <button type="button" class="room-item" onclick="joinMyRoom('main')" id="host-room-item-main">
                                 <div class="room-name">
-                                    <span>Main Roundtable</span>
+                                    <span>Roundtable</span>
                                     <span class="room-count" id="host-count-main">0/24</span>
                                 </div>
                                 <div class="room-players" id="players-main"></div>
-                            </div>
-                            <div class="room-item" onclick="joinMyRoom('kitchen')" id="host-room-item-kitchen">
+                            </button>
+                            <button type="button" class="room-item" onclick="joinMyRoom('kitchen')" id="host-room-item-kitchen">
                                 <div class="room-name">
                                     <span>Kitchen</span>
                                     <span class="room-count" id="host-count-kitchen">0/5</span>
                                 </div>
                                 <div class="room-players" id="players-kitchen"></div>
-                            </div>
-                            <div class="room-item" onclick="joinMyRoom('library')" id="host-room-item-library">
+                            </button>
+                            <button type="button" class="room-item" onclick="joinMyRoom('library')" id="host-room-item-library">
                                 <div class="room-name">
                                     <span>Library</span>
                                     <span class="room-count" id="host-count-library">0/5</span>
                                 </div>
                                 <div class="room-players" id="players-library"></div>
-                            </div>
-                            <div class="room-item" onclick="joinMyRoom('living')" id="host-room-item-living">
+                            </button>
+                            <button type="button" class="room-item" onclick="joinMyRoom('living')" id="host-room-item-living">
                                 <div class="room-name">
                                     <span>Living Room</span>
                                     <span class="room-count" id="host-count-living">0/5</span>
                                 </div>
                                 <div class="room-players" id="players-living"></div>
-                            </div>
-                            <div class="room-item" onclick="joinMyRoom('courtyard')" id="host-room-item-courtyard">
+                            </button>
+                            <button type="button" class="room-item" onclick="joinMyRoom('courtyard')" id="host-room-item-courtyard">
                                 <div class="room-name">
                                     <span>Courtyard</span>
                                     <span class="room-count" id="host-count-courtyard">0/5</span>
                                 </div>
                                 <div class="room-players" id="players-courtyard"></div>
-                            </div>
-                            <div class="room-item" onclick="joinMyRoom('bathroom')" id="host-room-item-bathroom">
+                            </button>
+                            <button type="button" class="room-item" onclick="joinMyRoom('bathroom')" id="host-room-item-bathroom">
                                 <div class="room-name">
                                     <span>Bathroom</span>
                                     <span class="room-count" id="host-count-bathroom">0/3</span>
                                 </div>
                                 <div class="room-players" id="players-bathroom"></div>
-                            </div>
-                            <div class="room-item" onclick="joinMyRoom('gym')" id="host-room-item-gym">
+                            </button>
+                            <button type="button" class="room-item" onclick="joinMyRoom('gym')" id="host-room-item-gym">
                                 <div class="room-name">
                                     <span>Gym</span>
                                     <span class="room-count" id="host-count-gym">0/5</span>
                                 </div>
                                 <div class="room-players" id="players-gym"></div>
-                            </div>
+                            </button>
                         </div>
                         
                         <!-- Room Limits Controls -->
                         <div class="control-section" style="margin-top: 20px;">
-                            <h4>Room Limits</h4>
+                            <h4 aria-level="3">Room Limits</h4>
                             <div style="font-size: 0.85rem; color: #bbb;">
                                 <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                                    <span style="flex: 1;">Main:</span>
-                                    <button onclick="adjustLimit('main', -1)" class="limit-btn">−</button>
+                                    <label for="limit-main" style="flex: 1;">Roundtable:</label>
+                                    <button onclick="adjustLimit('main', -1)" class="limit-btn" aria-label="Fewer seats, Roundtable">−</button>
                                     <input type="number" id="limit-main" value="24" min="1" style="width: 50px; text-align: center; margin: 0 5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; color: white; padding: 5px;">
-                                    <button onclick="adjustLimit('main', 1)" class="limit-btn">+</button>
+                                    <button onclick="adjustLimit('main', 1)" class="limit-btn" aria-label="More seats, Roundtable">+</button>
                                 </div>
                                 <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                                    <span style="flex: 1;">Kitchen:</span>
-                                    <button onclick="adjustLimit('kitchen', -1)" class="limit-btn">−</button>
+                                    <label for="limit-kitchen" style="flex: 1;">Kitchen:</label>
+                                    <button onclick="adjustLimit('kitchen', -1)" class="limit-btn" aria-label="Fewer seats, Kitchen">−</button>
                                     <input type="number" id="limit-kitchen" value="5" min="1" style="width: 50px; text-align: center; margin: 0 5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; color: white; padding: 5px;">
-                                    <button onclick="adjustLimit('kitchen', 1)" class="limit-btn">+</button>
+                                    <button onclick="adjustLimit('kitchen', 1)" class="limit-btn" aria-label="More seats, Kitchen">+</button>
                                 </div>
                                 <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                                    <span style="flex: 1;">Library:</span>
-                                    <button onclick="adjustLimit('library', -1)" class="limit-btn">−</button>
+                                    <label for="limit-library" style="flex: 1;">Library:</label>
+                                    <button onclick="adjustLimit('library', -1)" class="limit-btn" aria-label="Fewer seats, Library">−</button>
                                     <input type="number" id="limit-library" value="5" min="1" style="width: 50px; text-align: center; margin: 0 5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; color: white; padding: 5px;">
-                                    <button onclick="adjustLimit('library', 1)" class="limit-btn">+</button>
+                                    <button onclick="adjustLimit('library', 1)" class="limit-btn" aria-label="More seats, Library">+</button>
                                 </div>
                                 <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                                    <span style="flex: 1;">Living Room:</span>
-                                    <button onclick="adjustLimit('living', -1)" class="limit-btn">−</button>
+                                    <label for="limit-living" style="flex: 1;">Living Room:</label>
+                                    <button onclick="adjustLimit('living', -1)" class="limit-btn" aria-label="Fewer seats, Living Room">−</button>
                                     <input type="number" id="limit-living" value="5" min="1" style="width: 50px; text-align: center; margin: 0 5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; color: white; padding: 5px;">
-                                    <button onclick="adjustLimit('living', 1)" class="limit-btn">+</button>
+                                    <button onclick="adjustLimit('living', 1)" class="limit-btn" aria-label="More seats, Living Room">+</button>
                                 </div>
                                 <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                                    <span style="flex: 1;">Courtyard:</span>
-                                    <button onclick="adjustLimit('courtyard', -1)" class="limit-btn">−</button>
+                                    <label for="limit-courtyard" style="flex: 1;">Courtyard:</label>
+                                    <button onclick="adjustLimit('courtyard', -1)" class="limit-btn" aria-label="Fewer seats, Courtyard">−</button>
                                     <input type="number" id="limit-courtyard" value="5" min="1" style="width: 50px; text-align: center; margin: 0 5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; color: white; padding: 5px;">
-                                    <button onclick="adjustLimit('courtyard', 1)" class="limit-btn">+</button>
+                                    <button onclick="adjustLimit('courtyard', 1)" class="limit-btn" aria-label="More seats, Courtyard">+</button>
                                 </div>
                                 <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                                    <span style="flex: 1;">Bathroom:</span>
-                                    <button onclick="adjustLimit('bathroom', -1)" class="limit-btn">−</button>
+                                    <label for="limit-bathroom" style="flex: 1;">Bathroom:</label>
+                                    <button onclick="adjustLimit('bathroom', -1)" class="limit-btn" aria-label="Fewer seats, Bathroom">−</button>
                                     <input type="number" id="limit-bathroom" value="3" min="1" style="width: 50px; text-align: center; margin: 0 5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; color: white; padding: 5px;">
-                                    <button onclick="adjustLimit('bathroom', 1)" class="limit-btn">+</button>
+                                    <button onclick="adjustLimit('bathroom', 1)" class="limit-btn" aria-label="More seats, Bathroom">+</button>
                                 </div>
                                 <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                                    <span style="flex: 1;">Gym:</span>
-                                    <button onclick="adjustLimit('gym', -1)" class="limit-btn">−</button>
+                                    <label for="limit-gym" style="flex: 1;">Gym:</label>
+                                    <button onclick="adjustLimit('gym', -1)" class="limit-btn" aria-label="Fewer seats, Gym">−</button>
                                     <input type="number" id="limit-gym" value="5" min="1" style="width: 50px; text-align: center; margin: 0 5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; color: white; padding: 5px;">
-                                    <button onclick="adjustLimit('gym', 1)" class="limit-btn">+</button>
+                                    <button onclick="adjustLimit('gym', 1)" class="limit-btn" aria-label="More seats, Gym">+</button>
                                 </div>
                                 <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                                    <span style="flex: 1;">Turret:</span>
-                                    <button onclick="adjustLimit('turret', -1)" class="limit-btn">−</button>
+                                    <label for="limit-turret" style="flex: 1;">Turret:</label>
+                                    <button onclick="adjustLimit('turret', -1)" class="limit-btn" aria-label="Fewer seats, Turret">−</button>
                                     <input type="number" id="limit-turret" value="5" min="1" style="width: 50px; text-align: center; margin: 0 5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; color: white; padding: 5px;">
-                                    <button onclick="adjustLimit('turret', 1)" class="limit-btn">+</button>
+                                    <button onclick="adjustLimit('turret', 1)" class="limit-btn" aria-label="More seats, Turret">+</button>
                                 </div>
                                 <button onclick="saveRoomLimits()" class="control-button primary" style="width: 100%; margin-top: 15px;">
                                     Save Room Limits
@@ -324,40 +340,35 @@
 
                     <!-- Vote Count Tab -->
                     <div class="tab-content" id="vote-count">
-                        <h3>Voting Controls</h3>
+                        <h3 aria-level="2">Voting Controls</h3>
 
                         <!-- Timer controls duplicated here so host can time the vote -->
                         <div class="control-section">
-                            <h4>Timer</h4>
+                            <h4 aria-level="3">Timer</h4>
                             <div style="display: flex; gap: 10px; margin-bottom: 6px;">
-                                <button onclick="const _tm=document.getElementById('timer-modal');_tm.classList.add('visible');_tm.style.display='flex';" class="control-button" style="flex: 1;">Set Timer</button>
-                                <button onclick="startTimer()" class="control-button" style="flex: 1;">Start Timer</button>
+                                <button onclick="const _tm=document.getElementById('timer-modal');_tm.classList.add('visible');_tm.style.display='flex';" class="control-button" style="flex: 1.3;">Set Timer</button>
+                                <button onclick="toggleTimer()" class="control-button timer-toggle" style="flex: 1;">Start</button>
+                                <button onclick="cancelTimer()" class="control-button" style="flex: 1;">Cancel</button>
                             </div>
-                            <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                                <button onclick="pauseTimer()" class="control-button" style="flex: 1;">Pause Timer</button>
-                                <button onclick="cancelTimer()" class="control-button" style="flex: 1;">Cancel Timer</button>
-                            </div>
+                            <p class="tip timer-hint" style="margin:-4px 0 12px;"></p>
                         </div>
 
                         <div class="control-section">
-                            <h4>Voting Phase</h4>
+                            <h4 aria-level="3">Voting Phase</h4>
                             <button onclick="startVoting()" class="control-button primary" style="width: 100%; margin-bottom: 10px;">
                                 Start Voting
                             </button>
                             <button onclick="beginSecondVote()" class="control-button" style="width: 100%; margin-bottom: 10px;" id="second-vote-btn">
                                 Begin Revote (Tie)
                             </button>
-                            <button onclick="resetVotes()" class="control-button danger" style="width: 100%; margin-bottom: 10px;" id="reset-votes-btn">
-                                Reset All Votes
-                            </button>
                         </div>
 
                         <div class="control-section">
-                            <h4>Vote Reveal</h4>
+                            <h4 aria-level="3">Vote Reveal</h4>
                             <button onclick="startVoteReveal()" class="control-button" style="width: 100%; margin-bottom: 10px;" id="start-reveal-btn" disabled>
                                 Begin Vote Reveal
                             </button>
-                            <button onclick="startSecondVoteReveal()" class="control-button" style="width: 100%; margin-bottom: 10px; background: #8A2BE2;" id="start-second-vote-reveal-btn">
+                            <button onclick="startSecondVoteReveal()" class="control-button" style="width: 100%; margin-bottom: 10px; " id="start-second-vote-reveal-btn">
                                 Begin Revote Reveal
                             </button>
                             <p id="current-revealer-name" style="color: #4CAF50; font-weight: bold; text-align: center; margin: 10px 0;">
@@ -373,13 +384,13 @@
                         </div>
 
                         <div class="control-section">
-                            <h4>Vote Tally</h4>
+                            <h4 aria-level="3">Vote Tally</h4>
                             
                             <!-- Original Count (as votes come in) -->
                             <div class="vote-section">
                                 <div class="vote-section-title">First Vote (Locked)</div>
                                 <div id="original-count" class="vote-section-content">
-                                    <div style="color: #666;">No votes cast yet</div>
+                                    <div style="color:#C4C4C8;">No votes cast yet</div>
                                 </div>
                             </div>
                             
@@ -387,7 +398,7 @@
                             <div class="vote-section">
                                 <div class="vote-section-title">First Vote (Revealed)</div>
                                 <div id="reveal-count" class="vote-section-content">
-                                    <div style="color: #666;">No votes revealed yet</div>
+                                    <div style="color:#C4C4C8;">No votes revealed yet</div>
                                 </div>
                             </div>
                             
@@ -395,7 +406,7 @@
                             <div id="second-vote-count" class="vote-section" style="display: none;">
                                 <div class="vote-section-title">Second Vote (Locked)</div>
                                 <div id="revote-tally-list" class="vote-section-content">
-                                    <div style="color: #666;">No revotes cast yet</div>
+                                    <div style="color:#C4C4C8;">No revotes cast yet</div>
                                 </div>
                             </div>
 
@@ -403,7 +414,7 @@
                             <div id="revote-reveal-section" class="vote-section" style="display: none;">
                                 <div class="vote-section-title">Second Vote (Revealed)</div>
                                 <div id="revote-reveal-count" class="vote-section-content">
-                                    <div style="color: #666;">No votes revealed yet</div>
+                                    <div style="color:#C4C4C8;">No votes revealed yet</div>
                                 </div>
                             </div>
 
@@ -412,122 +423,138 @@
                                 <!-- Next Player button will be dynamically inserted here -->
                             </div>
 
-                            <h3 style="margin-top: 30px; border-top: 2px solid #666; padding-top: 20px;">Circle of Truth</h3>
+                            <h3 aria-level="2" style="margin-top: 30px; border-top: 2px solid #666; padding-top: 20px;">Circle of Truth</h3>
                             <button onclick="enableCircleOfTruthSelection()" class="control-button primary" style="width: 100%; margin-bottom: 10px;">
                                 Select Player for Circle of Truth
                             </button>
-                            <button onclick="endCircleOfTruth()" class="control-button" style="width: 100%; margin-bottom: 10px; background: linear-gradient(135deg, #4a1a1a, #8B0000);">
+                            <button onclick="endCircleOfTruth()" class="control-button" style="width: 100%; margin-bottom: 10px;">
                                 End Circle of Truth
                             </button>
                             <div id="circle-of-truth-status" style="margin-top: 10px; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 5px;">
-                                <p style="margin: 0; color: #999;">No player selected</p>
+                                <p style="margin: 0; color:#C4C4C8;">No player selected</p>
                             </div>
+                        </div>
+                        <div class="control-section erase-section">
+                            <h4 aria-level="3">Start Over</h4>
+                            <button onclick="resetVotes()" class="control-button danger" style="width: 100%; margin-bottom: 10px;" id="reset-votes-btn">
+                                Reset All Votes
+                            </button>
                         </div>
                     </div>
     
                     <!-- Waiting Room Tab -->
                     <div class="tab-content" id="waiting-room" style="flex-direction:column; height:calc(100vh - 120px);">
-                        <h3>Waiting Room</h3>
+                        <h3 aria-level="2">Waiting Room</h3>
                         <div id="lobby-list" style="flex:1; overflow-y:auto; min-height:0;">
-                            <div style="color: #666;">No players in waiting room</div>
+                            <div style="color:#C4C4C8;">No players in waiting room</div>
                         </div>
                     </div>
 
 
                     <!-- End Game Tab -->
                     <div class="tab-content" id="end-game-tab">
-                        <h3 style="color:#DC143C; margin-bottom:15px;">⚔️ End Game</h3>
+                        <h3 aria-level="2">End Game</h3>
 
                         <!-- Phase Control -->
-                        <div class="control-section" style="border-left:3px solid #FFD700; padding-left:10px; margin-bottom:20px;">
-                            <h4 style="color:#FFD700;">Phase</h4>
-                            <button onclick="setPhase('end-game')" class="control-button" style="width:100%; margin-bottom:8px; background:linear-gradient(135deg,#8B0000,#DC143C);">
-                                ⚔️ Start End Game Phase
+                        <div class="control-section" style="margin-bottom:18px;">
+                            <h4 aria-level="3">Phase</h4>
+                            <button onclick="setPhase('end-game')" class="control-button phase-button" data-phase="end-game" style="width:100%; margin-bottom:8px; ">
+                                Start End Game Phase
                             </button>
                         </div>
 
                         <!-- SMOKE VOTE -->
-                        <div class="control-section" style="border-left:3px solid #4169E1; padding-left:10px; margin-bottom:20px;">
-                            <h4 style="color:#4169E1;">💨 Smoke Vote</h4>
+                        <div class="control-section" style="margin-bottom:18px;">
+                            <h4 aria-level="3">Smoke Vote</h4>
                             <button onclick="startSmokeVote()" class="control-button primary" style="width:100%; margin-bottom:8px;">
                                 Start Smoke Vote
                             </button>
-                            <button onclick="revealSmokeVote()" class="control-button" id="endgame-reveal-smoke-btn" style="width:100%; margin-bottom:8px; background:#8A2BE2;" disabled>
+                            <button onclick="revealSmokeVote()" class="control-button" id="endgame-reveal-smoke-btn" style="width:100%; margin-bottom:8px; " disabled>
                                 Reveal Smoke Vote
                             </button>
-                            <button onclick="nextSmokeRevealer()" id="smoke-next-btn" class="control-button" style="display:none;background:linear-gradient(135deg,#1a5a1a,#4CAF50);margin-top:6px;width:100%;">➡️ Next Player</button>
-                            <button onclick="clearSmokeVote()" class="control-button danger" style="width:100%; margin-bottom:8px;">
-                                Clear Smoke Vote
-                            </button>
+                            <button onclick="nextSmokeRevealer()" id="smoke-next-btn" class="control-button" style="display:none;margin-top:6px;width:100%;">Next Player</button>
                             <div id="smoke-vote-tally" style="margin-top:8px; background:rgba(0,0,0,0.3); border-radius:6px; padding:8px; min-height:30px; font-size:0.85rem; color:#bbb;">
                                 No smoke vote active
                             </div>
                         </div>
 
                         <!-- BANISHMENT -->
-                        <div class="control-section" style="border-left:3px solid #DC143C; padding-left:10px; margin-bottom:20px;">
-                            <h4 style="color:#DC143C;">🔥 Banishment</h4>
-                            <button onclick="startBanishmentVote()" class="control-button danger" style="width:100%; margin-bottom:8px;">
+                        <div class="control-section" style="margin-bottom:18px;">
+                            <h4 aria-level="3">Banishment</h4>
+                            <button onclick="startBanishmentVote()" class="control-button primary" style="width:100%; margin-bottom:8px;">
                                 Begin Banishment Vote
                             </button>
-                            <button onclick="startBanishmentReveal()" class="control-button" id="endgame-reveal-banish-btn" style="width:100%; margin-bottom:8px; background:#8A2BE2;" disabled>
+                            <button onclick="startBanishmentReveal()" class="control-button" id="endgame-reveal-banish-btn" style="width:100%; margin-bottom:8px; " disabled>
                                 Reveal Banishment Votes
                             </button>
-                            <button onclick="nextBanishRevealer('banishment')" id="banish-next-btn" class="control-button" style="display:none;background:linear-gradient(135deg,#1a5a1a,#4CAF50);margin-top:6px;width:100%;">➡️ Next Player</button>
+                            <button onclick="nextBanishRevealer('banishment')" id="banish-next-btn" class="control-button" style="display:none;margin-top:6px;width:100%;">Next Player</button>
+                            <details class="fold" id="tie-steps"><summary>If There Is a Tie</summary>
                             <button onclick="startBanishmentTieVote()" class="control-button" style="width:100%; margin-bottom:8px;">
                                 Second Banishment (Tie)
                             </button>
-                            <button onclick="startBanishmentTieReveal()" class="control-button" id="endgame-reveal-banish-tie-btn" style="width:100%; margin-bottom:8px; background:#8A2BE2;" disabled>
+                            <button onclick="startBanishmentTieReveal()" class="control-button" id="endgame-reveal-banish-tie-btn" style="width:100%; margin-bottom:8px; " disabled>
                                 Reveal Second Banishment
                             </button>
-                            <button onclick="nextBanishRevealer('banishmentTie')" id="banish-tie-next-btn" class="control-button" style="display:none;background:linear-gradient(135deg,#1a5a1a,#4CAF50);margin-top:6px;width:100%;">➡️ Next Player</button>
-                            <button onclick="startEndGameTiebreakerWheel()" class="control-button" style="width:100%; margin-bottom:8px; background:#FF8C00;">
+                            <button onclick="nextBanishRevealer('banishmentTie')" id="banish-tie-next-btn" class="control-button" style="display:none;margin-top:6px;width:100%;">Next Player</button>
+                            <button onclick="startEndGameTiebreakerWheel()" class="control-button" style="width:100%; margin-bottom:8px; ">
                                 Tiebreaker Wheel
                             </button>
-                            <button onclick="clearBanishmentVotes()" class="control-button danger" style="width:100%; margin-bottom:8px;">
-                                Clear Banishment Votes
-                            </button>
+                            </details>
                             <div style="margin-top:8px;">
-                                <div style="font-size:0.8rem; color:#aaa; margin-bottom:4px;">First Banishment</div>
+                                <div style="font-size:0.8rem; color:#C4C4C8; margin-bottom:4px;">First Banishment</div>
                                 <div id="endgame-banish-tally" style="background:rgba(0,0,0,0.3); border-radius:6px; padding:8px; min-height:30px; font-size:0.85rem; color:#bbb;">No votes yet</div>
                             </div>
                             <div id="endgame-banish-tie-section" style="margin-top:8px; display:none;">
-                                <div style="font-size:0.8rem; color:#aaa; margin-bottom:4px;">Second Banishment</div>
+                                <div style="font-size:0.8rem; color:#C4C4C8; margin-bottom:4px;">Second Banishment</div>
                                 <div id="endgame-banish-tie-tally" style="background:rgba(0,0,0,0.3); border-radius:6px; padding:8px; min-height:30px; font-size:0.85rem; color:#bbb;">No votes yet</div>
                             </div>
                         </div>
 
                         <!-- FINAL ROLE REVEAL -->
-                        <div class="control-section" style="border-left:3px solid #FFD700; padding-left:10px; margin-bottom:20px;">
-                            <h4 style="color:#FFD700;">👁️ Final Role Reveal</h4>
-                            <button onclick="startFinalRoleReveal()" class="control-button" style="width:100%; margin-bottom:8px; background:linear-gradient(135deg,#4169E1,#DC143C);">
+                        <div class="control-section" style="margin-bottom:18px;">
+                            <h4 aria-level="3">Final Role Reveal</h4>
+                            <button onclick="startFinalRoleReveal()" class="control-button" style="width:100%; margin-bottom:8px; ">
                                 Assign &amp; Begin Final Reveal
                             </button>
-                            <button onclick="nextRoleRevealer()" id="role-next-btn" class="control-button" style="display:none;background:linear-gradient(135deg,#1a5a1a,#4CAF50);margin-top:6px;width:100%;">➡️ Next Reveal</button>
-                            <button onclick="showDisplayWinnersButton()" class="control-button" id="endgame-display-winners-btn" style="width:100%; background:linear-gradient(135deg,#FFD700,#FFA500); color:#000; font-weight:bold; margin-bottom:8px;" disabled>
+                            <button onclick="nextRoleRevealer()" id="role-next-btn" class="control-button" style="display:none;margin-top:6px;width:100%;">Next Reveal</button>
+                            <button onclick="showDisplayWinnersButton()" class="control-button" id="endgame-display-winners-btn" style="width:100%; font-weight:bold; margin-bottom:8px;" disabled>
                                 Display Winners!
                             </button>
-                            <button onclick="clearWinnerDisplay()" class="control-button danger" style="width:100%;margin-top:6px;">Clear Winner Display</button>
                         </div>
+                        <details class="fold erase-section"><summary>Start Over</summary>
+                            <button onclick="clearSmokeVote()" class="control-button danger" style="width:100%; margin-bottom:8px;">
+                                Clear Smoke Vote
+                            </button>
+                            <button onclick="clearBanishmentVotes()" class="control-button danger" style="width:100%; margin-bottom:8px;">
+                                Clear Banishment Votes
+                            </button>
+                            <button onclick="clearWinnerDisplay()" class="control-button danger" style="width:100%;margin-top:6px;">Clear Winner Display</button>
+                        </details>
                     </div>
                     </div>
                 </div>
             </div>
-        </div>
-    </div>
+        </main>
+
+    <!-- The players' seats are added here -->
+    <section id="seat-area" aria-label="Players at the table"></section>
 
     <!-- Modals -->
     
     <!-- Host Name and Pronouns Modal -->
     <div class="modal" id="host-name-pronouns-modal">
         <div class="modal-content">
-            <h3>Welcome, Host!</h3>
+            <h2>Welcome, Host!</h2>
             <p style="margin-bottom: 20px; color: #bbb;">Enter your name and pronouns to get started</p>
+            
+            <label for="host-modal-name-input" class="field-label">Your Name (max 12 characters)</label>
             
             <input type="text" id="host-modal-name-input" maxlength="12" placeholder="Enter your name" 
                    style="width: 100%; padding: 12px; margin-bottom: 15px; background: rgba(255,255,255,0.1); 
                           border: 1px solid rgba(255,255,255,0.3); border-radius: 5px; color: white; 
                           font-size: 16px; font-family: inherit;">
+            
+            <label for="host-modal-pronouns-input" class="field-label">Pronouns (optional)</label>
             
             <input type="text" id="host-modal-pronouns-input" maxlength="20" placeholder="e.g., he/him, she/her, they/them" 
                    style="width: 100%; padding: 12px; margin-bottom: 15px; background: rgba(255,255,255,0.1); 
@@ -548,22 +575,10 @@
     <div class="modal" id="timer-modal">
         <div class="modal-content">
             <h2>Set Timer</h2>
-            <div style="margin: 20px 0;">
-                <label style="display: block; margin-bottom: 10px;">
-                    Minutes:
-                    <input type="number" id="timer-minutes" min="0" max="60" value="2" 
-                        style="width: 80px; padding: 5px; margin-left: 10px;">
-                </label>
-                <label style="display: block; margin-bottom: 10px;">
-                    Seconds:
-                    <input type="number" id="timer-seconds" min="0" max="59" value="0" 
-                        style="width: 80px; padding: 5px; margin-left: 10px;">
-                </label>
-                <label style="display: block; margin-bottom: 10px;">
-                    Label (optional):
-                    <input type="text" id="timer-label" placeholder="Voting, Discussion, etc." 
-                        style="width: 200px; padding: 5px; margin-left: 10px;">
-                </label>
+            <div class="timer-fields">
+                <div><label for="timer-minutes">Minutes</label><input type="number" id="timer-minutes" min="0" max="60" value="2" inputmode="numeric"></div>
+                <div><label for="timer-seconds">Seconds</label><input type="number" id="timer-seconds" min="0" max="59" value="0" inputmode="numeric"></div>
+                <div class="full"><label for="timer-label">Label (optional)</label><input type="text" id="timer-label" placeholder="Voting, Discussion, etc."></div>
             </div>
             <div class="modal-buttons">
                 <button onclick="closeTimerModal()" class="control-button">Cancel</button>
@@ -588,18 +603,18 @@
         <div class="modal-content">
             <h2>Enter Your Information</h2>
             <div style="margin: 20px 0;">
-                <label style="display: block; margin-bottom: 5px; font-weight: bold;">Display Name (max 12 characters):</label>
+                <label for="modal-name-input" style="display: block; margin-bottom: 5px; font-weight: bold;">Display Name (max 12 characters):</label>
                 <input type="text" id="modal-name-input" maxlength="12" placeholder="Enter your name" 
                        style="width: 100%; padding: 10px; font-size: 1rem; border-radius: 5px; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); color: white;">
             </div>
             <div style="margin: 20px 0;">
-                <label style="display: block; margin-bottom: 5px; font-weight: bold;">Pronouns (optional, max 20 characters):</label>
+                <label for="modal-pronouns-input" style="display: block; margin-bottom: 5px; font-weight: bold;">Pronouns (optional, max 20 characters):</label>
                 <input type="text" id="modal-pronouns-input" maxlength="20" placeholder="e.g., he/him, she/her, they/them" 
                        style="width: 100%; padding: 10px; font-size: 1rem; border-radius: 5px; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); color: white;">
             </div>
             <div class="modal-buttons">
-                <button onclick="submitNameAndPronouns()" class="control-button primary">Submit</button>
                 <button onclick="closeNamePronounsModal()" class="control-button">Cancel</button>
+                <button onclick="submitNameAndPronouns()" class="control-button primary">Submit</button>
             </div>
             <p id="name-pronouns-error" style="color: #ff6b6b; margin-top: 10px; display: none;"></p>
         </div>
@@ -636,8 +651,7 @@
             try {
                 const result = await user.getIdTokenResult(true);
                 if (result.claims.host !== true) {
-                    alert('Unauthorized access');
-                    window.location.href = 'index.html';
+                    window.svLeave();
                     return;
                 }
                 // Sync sessionStorage so the rest of the page works unchanged
@@ -645,8 +659,7 @@
                 console.log("🔐 Firebase: host auth confirmed");
             } catch (e) {
                 console.error("🔐 Auth check failed:", e);
-                alert('Unauthorized access');
-                window.location.href = 'index.html';
+                window.svLeave();
             }
         });
     </script>
@@ -942,6 +955,15 @@
                             console.log('🎬 Claiming prod seat:', _freeLetter);
                             window._submitAsProdMember = true;
                             window._pendingProdLetter = _freeLetter;
+                            // Coming back from a refresh: use the same name as before
+                            let _back = null;
+                            try { _back = JSON.parse(sessionStorage.getItem('prodRestore') || 'null'); } catch (e) {}
+                            sessionStorage.removeItem('prodRestore');
+                            if (_back && _back.name) {
+                                window._submitAsProdMember = false;
+                                _registerProdMemberWithName(_back.name, _back.pronouns || '');
+                                return;
+                            }
                             const modal = document.getElementById('host-name-pronouns-modal');
                             if (modal) modal.classList.add('visible');
                         }
@@ -1498,7 +1520,7 @@
         function toggleProductionMode() {
             // Prevent disabling Production Mode if Viewer Mode is active
             if (isProduction && window.viewerModeEnabled) {
-                alert('Cannot switch to Main Host while Viewer Mode is enabled. Please disable Viewer Mode first.');
+                svSay('Cannot switch to Main Host while Viewer Mode is enabled. Please disable Viewer Mode first.');
                 return;
             }
             
@@ -1507,7 +1529,7 @@
                 // Switching to Production - check if someone else is Main Host
                 database.ref('game/mainHostActive').once('value', (snapshot) => {
                     if (snapshot.val() && snapshot.val() !== sessionStorage.getItem('hostId')) {
-                        alert('Someone else is currently Main Host. Only one Main Host allowed at a time.');
+                        svSay('Someone else is currently Main Host. Only one Main Host allowed at a time.');
                         return;
                     }
                     
@@ -1523,7 +1545,7 @@
                 // Switching to Main Host - check if slot is available
                 database.ref('game/mainHostActive').once('value', (snapshot) => {
                     if (snapshot.val() && snapshot.val() !== sessionStorage.getItem('hostId')) {
-                        alert('Someone else is currently Main Host. Only one Main Host allowed at a time.');
+                        svSay('Someone else is currently Main Host. Only one Main Host allowed at a time.');
                         return;
                     }
                     
@@ -1606,7 +1628,7 @@ function confirmTimer() {
     const totalSeconds = (minutes * 60) + seconds;
     
     if (totalSeconds === 0) {
-        alert('Please set a time greater than 0');
+        svSay('Please set a time greater than 0');
         return;
     }
     
@@ -1638,7 +1660,7 @@ function startTimer() {
     database.ref('game/timer').once('value', (snapshot) => {
         const timer = snapshot.val();
         if (!timer || !timer.totalSeconds) {
-            alert('Please set a timer duration first using "Set Timer"');
+            svSay('Please set a timer duration first using "Set Timer"');
             return;
         }
         
@@ -1649,6 +1671,10 @@ function startTimer() {
         
         console.log('Timer started');
     });
+}
+
+function toggleTimer() {
+    database.ref('game/timer/isRunning').once('value', (s) => (s.val() ? pauseTimer() : startTimer()));
 }
 
 function pauseTimer() {
@@ -1698,6 +1724,9 @@ function cancelTimer() {
             if (phase === 'night' || phase === 'breakfast') {
                 database.ref('game').update({ breakfastSeatCounter: null, roomSeats: null });
             }
+
+            // Leaving the Circle of Truth ends it, so it does not come back next time
+            database.ref('game').update({ 'circleOfTruth/active': false });
 
             database.ref('game/phase').set(phase)
                 .then(() => {
@@ -1801,7 +1830,7 @@ function cancelTimer() {
                 const revotes = votesSnapshot.val();
                 
                 if (!revotes || Object.keys(revotes).length === 0) {
-                    alert('No revotes have been cast yet!');
+                    svSay('No revotes have been cast yet!');
                     return;
                 }
                 
@@ -2076,10 +2105,10 @@ function cancelTimer() {
         }
 
         function resetVotes() {
-            if (!confirm('Reset all votes? This will clear all voting data but keep players seated.')) {
-                return;
-            }
-            
+            showConfirmation('Reset All Votes', 'This clears every vote. Players keep their seats.', 'Reset All Votes', _doResetVotes);
+        }
+
+        function _doResetVotes() {
             console.log('🔄 Resetting all votes');
             
             // Clear ALL vote-related data in Firebase
@@ -2099,29 +2128,29 @@ function cancelTimer() {
             // Clear vote tallies on host display
             const revealCount = document.getElementById('reveal-count');
             if (revealCount) {
-                revealCount.innerHTML = '<div style="color: #666;">No votes revealed yet</div>';
+                revealCount.innerHTML = '<div style="color:#C4C4C8;">No votes revealed yet</div>';
             }
             
             const revoteCount = document.getElementById('revote-count');
             if (revoteCount) {
-                revoteCount.innerHTML = '<div style="color: #666;">No votes yet</div>';
+                revoteCount.innerHTML = '<div style="color:#C4C4C8;">No votes yet</div>';
             }
             
             const revoteRevealCount = document.getElementById('revote-reveal-count');
             if (revoteRevealCount) {
-                revoteRevealCount.innerHTML = '<div style="color: #666;">No votes revealed yet</div>';
+                revoteRevealCount.innerHTML = '<div style="color:#C4C4C8;">No votes revealed yet</div>';
             }
             
             // Clear original (locked) first-vote tally
             const origCount = document.getElementById('original-count');
             if (origCount) {
-                origCount.innerHTML = '<div style="color: #666;">No votes cast yet</div>';
+                origCount.innerHTML = '<div style="color:#C4C4C8;">No votes cast yet</div>';
             }
 
             // Clear current vote count
             const currentCount = document.getElementById('current-count');
             if (currentCount) {
-                currentCount.innerHTML = '<div style="color: #666;">No votes cast yet</div>';
+                currentCount.innerHTML = '<div style="color:#C4C4C8;">No votes cast yet</div>';
             }
 
             // Hide second vote sections and clear their content
@@ -2137,7 +2166,7 @@ function cancelTimer() {
 
             const revoteTallyList = document.getElementById('revote-tally-list');
             if (revoteTallyList) {
-                revoteTallyList.innerHTML = '<div style="color: #666;">No revotes cast yet</div>';
+                revoteTallyList.innerHTML = '<div style="color:#C4C4C8;">No revotes cast yet</div>';
             }
             
             const revoteRevealSection = document.getElementById('revote-reveal-section');
@@ -2387,6 +2416,7 @@ function cancelTimer() {
             const isOpen = list.style.display !== 'none';
             list.style.display    = isOpen ? 'none' : 'flex';
             chevron.textContent   = isOpen ? '▼' : '▲';
+            document.getElementById('individual-mute-btn').setAttribute('aria-expanded', String(!isOpen));
         }
 
         function _mutePlayerMic(playerId, currentlyMuted) {
@@ -2417,7 +2447,7 @@ function cancelTimer() {
                     p.name && p.name !== 'New Player' && p.status === 'active')
                 .sort(([, a], [, b]) => (a.seat > b.seat ? 1 : -1));
             if (!seated.length) {
-                list.innerHTML = '<div style="color:#555;font-size:0.8rem;">No players seated</div>';
+                list.innerHTML = '<div style="color:#C4C4C8;font-size:0.8rem;">No players seated</div>';
                 return;
             }
             list.innerHTML = seated.map(([id, p]) => {
@@ -2434,7 +2464,7 @@ function cancelTimer() {
                     <span style="flex:1;font-size:0.82rem;color:#ddd;
                                 white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
                           title="Seat ${p.seat}">${p.name}</span>
-                    <button title="${micTip}"
+                    <button title="${micTip}" aria-label="${micTip}: ${p.name}"
                             onclick="window._mutePlayerMic('${id}', ${micMuted})"
                             style="width:28px;height:28px;border-radius:4px;border:none;
                                    cursor:pointer;background:${micCol};
@@ -2447,7 +2477,7 @@ function cancelTimer() {
                             }
                         </svg>
                     </button>
-                    <button title="${camTip}"
+                    <button title="${camTip}" aria-label="${camTip}: ${p.name}"
                             onclick="window._mutePlayerCam('${id}', ${camMuted})"
                             style="width:28px;height:28px;border-radius:4px;border:none;
                                    cursor:pointer;background:${camCol};
@@ -2480,7 +2510,7 @@ function cancelTimer() {
         function unmuteAllPlayers() {
             database.ref('game/muteAllPlayers').set(false).then(() => {
                 const btn = document.getElementById('mute-all-btn');
-                btn.textContent = 'Mute All Players';
+                btn.textContent = 'Mute All';
                 btn.onclick = muteAllPlayers;
                 console.log('All players unmuted');
             });
@@ -2490,7 +2520,7 @@ function cancelTimer() {
         function disableAllCameras() {
             database.ref('game/camerasOffPlayers').set(true).then(() => {
                 const btn = document.getElementById('cameras-off-btn');
-                btn.textContent = 'Turn On All Cameras';
+                btn.textContent = 'Cameras On';
                 btn.onclick = enableAllCameras;
                 console.log('All player cameras disabled (host excluded)');
             });
@@ -2499,7 +2529,7 @@ function cancelTimer() {
         function enableAllCameras() {
             database.ref('game/camerasOffPlayers').set(false).then(() => {
                 const btn = document.getElementById('cameras-off-btn');
-                btn.textContent = 'Turn Off All Cameras';
+                btn.textContent = 'Cameras Off';
                 btn.onclick = disableAllCameras;
                 console.log('All player cameras enabled');
             });
@@ -2581,7 +2611,7 @@ function cancelTimer() {
                         transition: all 0.2s;
                     ">
                         <div style="font-weight: bold;">${player.name}</div>
-                        <div style="font-size: 0.8rem; color: #888;">Seat ${player.seat}</div>
+                        <div style="font-size: 0.8rem; color:#C4C4C8;">Seat ${player.seat}</div>
                     </button>
                 `;
             });
@@ -2610,17 +2640,19 @@ function cancelTimer() {
                         </button>
                     </div>
                     <p id="selected-revealer" style="color: #FFD700; margin-bottom: 10px; font-weight: bold; font-size: 1.1rem;"></p>
-                    <div id="reveal-order-preview" style="display:none; background:rgba(255,255,255,0.05); border:1px solid #444; border-radius:8px; padding:10px 16px; margin-bottom:14px; text-align:left; font-size:0.9rem; color:#ccc; max-height:160px; overflow-y:auto;">
+                    <div id="reveal-order-preview" tabindex="0" role="group" aria-label="Reveal order" style="display:none; background:rgba(255,255,255,0.05); border:1px solid #444; border-radius:8px; padding:10px 16px; margin-bottom:14px; text-align:left; font-size:0.9rem; color:#ccc; max-height:160px; overflow-y:auto;">
                         <div style="color:#FFD700; font-weight:bold; margin-bottom:6px;">Reveal order:</div>
                         <div id="reveal-order-list"></div>
                     </div>
-                    <button id="begin-reveal-btn" style="padding: 15px 40px; background: #666; color: #999; border: none; border-radius: 8px; font-size: 1.2rem; font-weight: bold; cursor: not-allowed; opacity: 0.5; margin-top: 10px;">
+                </div>
+                <div class="window-bar">
+                <button id="cancel-reveal-btn" class="control-button" data-cancel>
+                    Cancel
+                </button>
+                    <button id="begin-reveal-btn" class="control-button primary" disabled>
                         Begin Vote Reveal
                     </button>
                 </div>
-                <button id="cancel-reveal-btn" style="margin-top: 20px; padding: 10px 20px; background: #666; color: white; border: none; border-radius: 6px; cursor: pointer;">
-                    Cancel
-                </button>
             `;
             
             overlay.appendChild(modal);
@@ -2715,7 +2747,7 @@ function cancelTimer() {
             database.ref('game/secondVote/votes').once('value', (votesSnapshot) => {
                 const votes = votesSnapshot.val();
                 if (!votes) {
-                    alert('No revotes to reveal!');
+                    svSay('No revotes to reveal!');
                     return;
                 }
                 
@@ -2732,7 +2764,7 @@ function cancelTimer() {
                         .filter(p => p && p.seat);
                     
                     if (votingPlayers.length === 0) {
-                        alert('No valid players found!');
+                        svSay('No valid players found!');
                         return;
                     }
                     
@@ -2791,7 +2823,7 @@ function cancelTimer() {
                                 transition: all 0.2s;
                             ">
                                 <div style="font-weight: bold;">${player.name}</div>
-                                <div style="font-size: 0.8rem; color: #888;">Seat ${player.seat}</div>
+                                <div style="font-size: 0.8rem; color:#C4C4C8;">Seat ${player.seat}</div>
                             </button>
                         `;
                     });
@@ -2820,17 +2852,19 @@ function cancelTimer() {
                                 </button>
                             </div>
                             <p id="revote-selected-revealer" style="color: #FFD700; margin-bottom: 10px; font-weight: bold; font-size: 1.1rem;"></p>
-                            <div id="revote-order-preview" style="display:none; background:rgba(255,255,255,0.05); border:1px solid #444; border-radius:8px; padding:10px 16px; margin-bottom:14px; text-align:left; font-size:0.9rem; color:#ccc; max-height:160px; overflow-y:auto;">
+                            <div id="revote-order-preview" tabindex="0" role="group" aria-label="Reveal order" style="display:none; background:rgba(255,255,255,0.05); border:1px solid #444; border-radius:8px; padding:10px 16px; margin-bottom:14px; text-align:left; font-size:0.9rem; color:#ccc; max-height:160px; overflow-y:auto;">
                                 <div style="color:#FFD700; font-weight:bold; margin-bottom:6px;">Reveal order:</div>
                                 <div id="revote-order-list"></div>
                             </div>
-                            <button id="revote-begin-reveal-btn" style="padding: 15px 40px; background: #666; color: #999; border: none; border-radius: 8px; font-size: 1.2rem; font-weight: bold; cursor: not-allowed; opacity: 0.5; margin-top: 10px;">
-                                Begin Revote Reveal
-                            </button>
                         </div>
-                        <button id="revote-cancel-reveal-btn" style="margin-top: 20px; padding: 10px 20px; background: #666; color: white; border: none; border-radius: 6px; cursor: pointer;">
+                <div class="window-bar">
+                        <button id="revote-cancel-reveal-btn" class="control-button" data-cancel>
                             Cancel
                         </button>
+                            <button id="revote-begin-reveal-btn" class="control-button primary" disabled>
+                                Begin Revote Reveal
+                            </button>
+                </div>
                     `;
                     
                     overlay.appendChild(modal);
@@ -2855,10 +2889,6 @@ function cancelTimer() {
 
                         if (config.firstPlayer && config.order) {
                             selectedText.textContent = `${config.firstPlayerName} will reveal first (${orderLabels[config.order] || config.order})`;
-                            beginBtn.style.background = '#8A2BE2';
-                            beginBtn.style.color = 'white';
-                            beginBtn.style.cursor = 'pointer';
-                            beginBtn.style.opacity = '1';
                             beginBtn.disabled = false;
 
                             // Build preview
@@ -2889,8 +2919,6 @@ function cancelTimer() {
                             }
                         } else if (config.firstPlayer) {
                             selectedText.textContent = `${config.firstPlayerName} selected — choose reveal order`;
-                            beginBtn.style.background = '#666';
-                            beginBtn.style.cursor = 'not-allowed';
                             beginBtn.disabled = true;
                         }
                     }
@@ -3063,10 +3091,6 @@ function cancelTimer() {
 
             if (config.firstPlayer && config.order) {
                 beginBtn.disabled = false;
-                beginBtn.style.background = '#DC143C';
-                beginBtn.style.color = 'white';
-                beginBtn.style.opacity = '1';
-                beginBtn.style.cursor = 'pointer';
                 revealerText.textContent = `Starting with ${config.firstPlayerName}, then ${orderLabels[config.order] || config.order}`;
 
                 // Build preview order
@@ -3210,7 +3234,6 @@ function cancelTimer() {
         function checkIfReadyToBegin() {
             const beginBtn = document.getElementById('begin-reveal-btn');
             if (window.voteRevealConfig.firstPlayer && window.voteRevealConfig.order) {
-                beginBtn.style.opacity = '1';
                 beginBtn.style.pointerEvents = 'auto';
             }
         }
@@ -3441,7 +3464,7 @@ function cancelTimer() {
         }
 
         function showNextPlayerButton(isRevoteReveal = false) {
-            console.log('➡️ Creating Next Player button');
+            console.log('Creating Next Player button');
             
             // Don't recreate if button is already set to "Circle of Truth"
             const existingBtn = document.getElementById('next-player-btn');
@@ -3462,7 +3485,7 @@ function cancelTimer() {
             const btn = document.createElement('button');
             btn.id = 'next-player-btn';
             btn.className = 'control-button';
-            btn.textContent = 'Next Player →';
+            btn.textContent = 'Next Player';
             btn.style.cssText = 'width: 100%; margin-top: 10px; background: #4CAF50;';
             btn.onclick = () => advanceToNextRevealer(isRevoteReveal);
             
@@ -3479,7 +3502,7 @@ function cancelTimer() {
             const revealPath = isRevoteReveal ? 'game/secondVoteReveal' : 'game/firstVote';
             const votesPath = isRevoteReveal ? 'game/secondVote/votes' : 'game/firstVote/votes';
             
-            console.log(`➡️ Advancing to next revealer (${isRevoteReveal ? 'REVOTE' : 'VOTE'} reveal)`);
+            console.log(`Advancing to next revealer (${isRevoteReveal ? 'REVOTE' : 'VOTE'} reveal)`);
             
             database.ref(revealPath).once('value', (snapshot) => {
                 const data = snapshot.val();
@@ -3503,7 +3526,7 @@ function cancelTimer() {
                         // the reveal button for the correct player.
                         // The revote reveal uses its own currentIndex in secondVoteReveal.
                         
-                        console.log(`➡️ Advanced to next player: ${nextPlayerId}`);
+                        console.log(`Advanced to next player: ${nextPlayerId}`);
                         
                         // Check if this is the LAST player
                         if (nextIndex === revealOrder.length - 1) {
@@ -3596,7 +3619,7 @@ function cancelTimer() {
                         const nextPlayer = data.revealOrder[nextIndex];
                         database.ref('game/firstVote/currentRevealer').set(nextPlayer);
                         
-                        console.log('➡️ Advanced to next player:', nextPlayer);
+                        console.log('Advanced to next player:', nextPlayer);
                         
                         // Check if this is the LAST player
                         if (nextIndex === data.revealOrder.length - 1) {
@@ -3765,9 +3788,7 @@ function cancelTimer() {
                 if (!modal || !titleEl || !messageEl || !confirmBtn) {
                     console.error('Confirmation modal elements not found:', {modal, titleEl, messageEl, confirmBtn});
                     // FALLBACK: Use browser confirm instead
-                    if (confirm(`${title}\n\n${message}`)) {
-                        callback();
-                    }
+                    svAsk(title, message, confirmText, callback);
                     return;
                 }
 
@@ -3865,17 +3886,17 @@ function cancelTimer() {
                     const player = playerSnap.val();
                     
                     if (!player) {
-                        alert('Player not found!');
+                        svSay('Player not found!');
                         return;
                     }
                     
                     if (!player.seat) {
-                        alert('Player has no seat assigned!');
+                        svSay('Player has no seat assigned!');
                         return;
                     }
                     
                     if (!player.role) {
-                        alert('Player has no role assigned!');
+                        svSay('Player has no role assigned!');
                         return;
                     }
                     
@@ -3903,7 +3924,7 @@ function cancelTimer() {
                 database.ref('players/' + playerId).once('value', (snapshot) => {
                     const player = snapshot.val();
                     if (!player || !player.seat) {
-                        alert('This player does not have a seat');
+                        svSay('This player does not have a seat');
                         return;
                     }
                     
@@ -3941,10 +3962,10 @@ function cancelTimer() {
             
             // Update button text
             if (seatRemoveModeActive) {
-                btn.textContent = 'Exit Seat Remove Mode';
+                btn.textContent = 'Done Removing';
                 btn.style.background = 'linear-gradient(135deg, #ff6b6b, #ee5a6f)';
             } else {
-                btn.textContent = 'Remove Seat';
+                btn.textContent = 'Remove a Seat';
                 btn.style.background = '';
             }
         };
@@ -4065,7 +4086,7 @@ function cancelTimer() {
             // ✅ VALIDATE player object
             if (!player || !player.id) {
                 console.error('❌ Invalid player object:', player);
-                alert('Error: Player data is missing!');
+                svSay('Error: Player data is missing!');
                 return;
             }
             
@@ -4088,23 +4109,7 @@ function cancelTimer() {
             }).then(() => {
                 console.log('✅ Phase changed to circle-of-truth');
                 
-                // Finally, grow the seat on host screen
-                const seatElement = document.getElementById(`seat-${seatNumber}`);
-                if (seatElement) {
-                    // Set all other seats to low z-index using setProperty so we
-                    // override the CSS z-index:50 !important rule.
-                    for (let _ci = 1; _ci <= 25; _ci++) {
-                        const _cs = document.getElementById('seat-' + _ci);
-                        if (_cs && _ci !== seatNumber) _cs.style.setProperty('z-index', '1', 'important');
-                    }
-                    seatElement.style.transform = 'translate(-50%, -50%) scale(2.0)';
-                    seatElement.style.transformOrigin = '50% 50%';
-                    seatElement.style.setProperty('z-index', '1000', 'important');
-                    seatElement.style.transition = 'transform 0.5s ease';
-                    // Hide the label while seat is enlarged (same as player side)
-                    const _hostCotLabel = seatElement.querySelector('.seat-label') || seatElement.querySelector('[class*="label"]');
-                    if (_hostCotLabel) _hostCotLabel.style.visibility = 'hidden';
-                }
+                // The seat grows on the host's screen the same way as everyone else's (handleCircleUpdate)
             }).catch((error) => {
                 console.error('❌ Error in Circle of Truth setup:', error);
             });
@@ -4309,19 +4314,6 @@ function cancelTimer() {
             console.log('🧹 Cleared role reveal data');
         }
 
-        function removeSeat() {
-            const seatNumber = prompt('Enter the seat number to remove (2-25):');
-            const seatNum = parseInt(seatNumber);
-            
-            if (!seatNum || seatNum < 1 || seatNum > 24) {
-                alert('Invalid seat number. Must be between 1 and 24.');
-                return;
-            }
-            
-            // Just call the visual removal function (which handles both occupied and empty seats)
-            window.removeSeatVisually(seatNum);
-        }
-
         function adjustLimit(room, delta) {
             const input = document.getElementById(`limit-${room}`);
             const currentValue = parseInt(input.value);
@@ -4483,7 +4475,7 @@ function cancelTimer() {
             window.hostCurrentRoom = roomId; // keep UI in sync
             database.ref(_prodPath).set(roomId);
             // Update room indicator display
-            const roomNames = { 'main': 'Main Roundtable', 'kitchen': 'Kitchen',
+            const roomNames = { 'main': 'Roundtable', 'kitchen': 'Kitchen',
                 'library': 'Library', 'living': 'Living Room', 'courtyard': 'Courtyard',
                 'bathroom': 'Bathroom', 'gym': 'Gym', 'turret': 'The Turret' };
             const currentRoomEl = document.getElementById('host-current-room');
@@ -4502,7 +4494,7 @@ function cancelTimer() {
         }
         window.joinMyRoom = joinMyRoom;
 
-        function hostJoinRoom(roomId) { window.hostCurrentRoom = roomId; updateHostRoomDisplay(); database.ref('players/host/room').set(roomId); const roomNames = { 'main': 'Main Roundtable', 'kitchen': 'Kitchen', 'library': 'Library', 'living': 'Living Room', 'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym', 'turret': 'The Turret' }; const currentRoomEl = document.getElementById('host-current-room'); if (currentRoomEl) currentRoomEl.textContent = roomNames[roomId] || roomId; if (roomId === 'main') { if (typeof window.hideRoomOverlay === 'function') window.hideRoomOverlay(); } else { database.ref('game/roomLimits/' + roomId).once('value', (snap) => { const limit = window.roomLimitFor(roomId, snap.val()); if (typeof window.showRoomOverlay === 'function') { window.showRoomOverlay(roomId, limit); setTimeout(() => repopulateHostRoomSeats(roomId), 100); } }); } }
+        function hostJoinRoom(roomId) { window.hostCurrentRoom = roomId; updateHostRoomDisplay(); database.ref('players/host/room').set(roomId); const roomNames = { 'main': 'Roundtable', 'kitchen': 'Kitchen', 'library': 'Library', 'living': 'Living Room', 'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym', 'turret': 'The Turret' }; const currentRoomEl = document.getElementById('host-current-room'); if (currentRoomEl) currentRoomEl.textContent = roomNames[roomId] || roomId; if (roomId === 'main') { if (typeof window.hideRoomOverlay === 'function') window.hideRoomOverlay(); } else { database.ref('game/roomLimits/' + roomId).once('value', (snap) => { const limit = window.roomLimitFor(roomId, snap.val()); if (typeof window.showRoomOverlay === 'function') { window.showRoomOverlay(roomId, limit); setTimeout(() => repopulateHostRoomSeats(roomId), 100); } }); } }
 
         function updateHostRoomDisplay() {
             // Use window.hostCurrentRoom as source of truth — it's set by
@@ -4538,7 +4530,7 @@ function cancelTimer() {
 
         // Clear turret
         function clearTurret() {
-            if (confirm('Send all players in Turret back to Waiting Room?')) {
+            svAsk('Clear The Turret', 'Send all players in the Turret back to the Waiting Room?', 'Send Back', () => {
                 database.ref('players').once('value', (snapshot) => {
                     snapshot.forEach((childSnapshot) => {
                         const player = childSnapshot.val();
@@ -4547,9 +4539,9 @@ function cancelTimer() {
                             database.ref('players/' + childSnapshot.key + '/invitedTo').remove();
                         }
                     });
-                    alert('All players sent to Waiting Room');
+                    svSay('All players sent to Waiting Room');
                 });
-            }
+            });
         }
 
         function sendTurretPlayersToWaiting() {
@@ -4599,7 +4591,7 @@ function cancelTimer() {
                 // NO }); HERE! Keep going...
 
                 if (waitingPlayers.length === 0) {
-                    lobbyDiv.innerHTML = '<div style="color: #666;">No players in waiting room</div>';
+                    lobbyDiv.innerHTML = '<div style="color:#C4C4C8;">No players in waiting room</div>';
                     return;
                 }
 
@@ -4633,9 +4625,8 @@ function cancelTimer() {
                                     display: flex;
                                     justify-content: space-between;
                                     align-items: center;">
-                            <span style="color:#888;font-size:0.75rem;min-width:20px;">${idx + 1}.</span>
-                            <strong onclick="toggleWaitingPlayerSelection('${player.id}')" 
-                                    style="cursor: pointer; flex: 1; margin-left: 4px;">${player.name}</strong>
+                            <span style="color:#C4C4C8;font-size:0.75rem;min-width:20px;">${idx + 1}.</span>
+                            <strong style="flex: 1; margin-left: 4px;">${player.name}</strong>
                             <button onclick="inviteSinglePlayer('${player.id}')" 
                                     class="control-button ${isInvited ? '' : 'primary'}" 
                                     style="padding: 5px 10px; font-size: 0.8rem; margin-left: 10px; ${isInvited ? 'background: #FF9800;' : ''}">
@@ -4673,65 +4664,6 @@ function cancelTimer() {
             updateWaitingRoomList();
         }
 
-        function inviteSelectedToMainRoom() {
-            // Get all waiting players first
-            database.ref('players').once('value', (snapshot) => {
-                const waitingPlayersList = [];
-                const now = Date.now();
-                
-                snapshot.forEach((child) => {
-                    const player = child.val();
-                    if (player.room === 'waiting' && !player.isHost && !player.seat) {
-                        waitingPlayers.push({
-                            id: childSnapshot.key,
-                            name: player.name,
-                            seat: player.seat,
-                            invitedTo: player.invitedTo
-                        });
-                    }
-                });
-                
-                // If no one in waiting room at all
-                if (waitingPlayersList.length === 0) {
-                    alert('No players in waiting room to invite');
-                    return;
-                }
-                
-                // If no players manually selected, auto-select all
-                if (selectedWaitingPlayers.size === 0) {
-                    waitingPlayersList.forEach(p => selectedWaitingPlayers.add(p.id));
-                }
-                
-                // Get names of selected players
-                const playerNames = [];
-                selectedWaitingPlayers.forEach(playerId => {
-                    const player = waitingPlayersList.find(p => p.id === playerId);
-                    if (player) {
-                        playerNames.push(player.name);
-                    }
-                });
-                
-                const count = selectedWaitingPlayers.size;
-                const playerList = playerNames.join(', ');
-                
-                // Show confirmation
-                showConfirmation(
-                    'Invite Players to Main Room',
-                    `You are about to invite ${count} player(s) to Main Room:<br><br>${playerList}<br><br>`,
-                    'Send Invitation',
-                    () => {
-                        // Send invitations
-                        selectedWaitingPlayers.forEach(playerId => {
-                            database.ref('players/' + playerId + '/invitedTo').set('main');
-                        });
-                        
-                        selectedWaitingPlayers.clear();
-                        updateWaitingRoomList();
-                    }
-                );
-            });
-        }
-
         // Invite a single player to main room
         function inviteSinglePlayer(playerId) {
             // Write directly — no read round-trip needed.
@@ -4747,6 +4679,71 @@ function cancelTimer() {
                 console.error('Invite failed for', playerId, err);
             });
         }
+
+        // ── Controls show what is possible right now ─────────────────────────
+        // A button that cannot work yet is grayed out and says why.
+        (function () {
+            const now = { timer: null, first: null, second: null, smoke: null, banish: null, tie: null, winners: null };
+            const count = (o) => Object.keys(o || {}).length;
+            function set(sel, why) {
+                document.querySelectorAll(sel).forEach((b) => {
+                    b.disabled = !!why;
+                    if (why) b.dataset.why = why; else delete b.dataset.why;
+                });
+            }
+            function paint() {
+                const t = now.timer, on = !!(t && t.totalSeconds);
+                set('.timer-toggle', on ? '' : 'Set a timer first');
+                document.querySelectorAll('.timer-toggle').forEach((b) => { b.textContent = on && t.isRunning ? 'Pause' : 'Start'; });
+                document.querySelectorAll('.timer-hint').forEach((e) => { e.textContent = on ? '' : 'Set a timer first, then Start and Cancel turn on.'; });
+                set('[onclick="cancelTimer()"]', on ? '' : 'No timer set');
+                const f = now.first || {}, s = now.second || {};
+                set('[onclick="startVoteReveal()"]', count(f.votes) ? '' : 'No votes yet');
+                set('[onclick="beginSecondVote()"]', count(f.votes) ? '' : 'Needs a first vote');
+                set('[onclick="startSecondVoteReveal()"]', count(s.votes) ? '' : 'No revotes yet');
+                set('[onclick="resetVotes()"]', now.first || now.second ? '' : 'No votes to reset');
+                const sm = now.smoke || {}, b = now.banish || {}, e = now.tie || {};
+                set('[onclick="revealSmokeVote()"]', count(sm.locked) ? '' : 'No smoke votes yet');
+                set('[onclick="clearSmokeVote()"]', now.smoke ? '' : 'Nothing to clear');
+                set('[onclick="startBanishmentReveal()"]', count(b.locked) ? '' : 'No banishment votes yet');
+                set('[onclick="startBanishmentTieVote()"]', count(b.votes) ? '' : 'Needs a first banishment vote');
+                set('[onclick="startBanishmentTieReveal()"]', count(e.locked) ? '' : 'No second votes yet');
+                set('[onclick="clearBanishmentVotes()"]', now.banish || now.tie ? '' : 'Nothing to clear');
+                set('[onclick="clearWinnerDisplay()"]', now.winners ? '' : 'Winners are not showing');
+                // The next step of the finale is the gold button
+                const fr = now.final || {}, reveal = Object.keys(fr.revealQueue || {}).length;
+                const step = now.phase !== 'end-game' ? "setPhase('end-game')"
+                    : reveal ? (fr.revealIndex >= reveal - 1 ? 'showDisplayWinnersButton()' : 'nextRoleRevealer()')
+                    : b.revealed ? 'startFinalRoleReveal()'
+                    : count(b.locked) ? 'startBanishmentReveal()'
+                    : b.active ? ''
+                    : sm.revealActive ? 'startBanishmentVote()'
+                    : count(sm.locked) ? 'revealSmokeVote()'
+                    : sm.active ? '' : 'startSmokeVote()';
+                document.querySelectorAll('#end-game-tab .control-button').forEach((x) => {
+                    if (!x.classList.contains('danger')) x.classList.toggle('primary', x.getAttribute('onclick') === step);
+                });
+            }
+            const watch = (key, path) => database.ref(path).on('value', (s) => { now[key] = s.val(); paint(); });
+            watch('timer', 'game/timer');
+            watch('first', 'game/firstVote');
+            watch('second', 'game/secondVote');
+            watch('smoke', 'game/endGame/smokeVote');
+            watch('banish', 'game/endGame/banishment');
+            watch('tie', 'game/endGame/banishmentTie');
+            watch('winners', 'game/endGame/winners');
+            watch('final', 'game/endGame/finalReveal');
+            watch('phase', 'game/phase');
+
+            // The phase the game is in is the highlighted one
+            database.ref('game/phase').on('value', (s) => {
+                document.querySelectorAll('.phase-button').forEach((b) => {
+                    const here = b.dataset.phase === s.val();
+                    b.classList.toggle('current', here);
+                    b.setAttribute('aria-pressed', String(here));
+                });
+            });
+        })();
 
         // Initialize waiting room list
         updateWaitingRoomList();
@@ -4837,7 +4834,7 @@ function cancelTimer() {
                     
                     if (playersEl) {
                         if (roomPlayers[room].length === 0) {
-                            playersEl.innerHTML = '<div style="color: #666;">Empty</div>';
+                            playersEl.innerHTML = '<div style="color:#C4C4C8;">Empty</div>';
                         } else {
                             playersEl.innerHTML = `<div style='display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;'>` +
                                 roomPlayers[room].map(p => {
@@ -4847,7 +4844,7 @@ function cancelTimer() {
                                 const camSlash = p.videoMuted ? `<line x1='3' y1='3' x2='21' y2='21' stroke='#ff4444' stroke-width='2'/>` : '';
                                 const micSvg = `<svg viewBox='0 0 24 24' width='11' height='11' fill='none' stroke='${micColor}' stroke-width='2' style='display:inline;vertical-align:middle;margin-left:2px'><path d='M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z'/><path d='M19 10v2a7 7 0 0 1-14 0v-2'/><line x1='12' y1='19' x2='12' y2='23'/><line x1='8' y1='23' x2='16' y2='23'/>${micSlash}</svg>`;
                                 const camSvg = `<svg viewBox='0 0 24 24' width='11' height='11' fill='none' stroke='${camColor}' stroke-width='2' style='display:inline;vertical-align:middle;margin-left:2px'><polygon points='23 7 16 12 23 17 23 7'/><rect x='1' y='5' width='15' height='14' rx='2' ry='2'/>${camSlash}</svg>`;
-                                const _pTag = p.isProdMember ? ' <span style="color:#9370DB;font-size:0.7rem;">★</span>' : '';
+                                const _pTag = p.isProdMember ? ' <span class="host-tag">Host</span>' : '';
                                  // Observers have no video feed — omit cam icon
                                  const _camIcon = p.isObserver ? '' : camSvg;
                                  return `<div data-player-name='${p.name}' style='color:#ccc;font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0;'>• ${p.name}${_pTag}${micSvg}${_camIcon}</div>`;
@@ -5070,7 +5067,7 @@ function cancelTimer() {
                 </div>`;
             }).join('');
             
-            tallyList.innerHTML = html || '<div style="color: #888; padding: 10px;">No revotes yet</div>';
+            tallyList.innerHTML = html || '<div style="color:#C4C4C8; padding: 10px;">No revotes yet</div>';
             
             console.log('📊 Revote counts displayed:', counts);
         });
@@ -5352,8 +5349,8 @@ function cancelTimer() {
                                 }
                             }
                             // • Clear all vote tally DOM elements
-                            const _tallyEmpty = '<div style="color:#666;">No votes cast yet</div>';
-                            const _revealEmpty = '<div style="color:#666;">No votes revealed yet</div>';
+                            const _tallyEmpty = '<div style="color:#C4C4C8;">No votes cast yet</div>';
+                            const _revealEmpty = '<div style="color:#C4C4C8;">No votes revealed yet</div>';
                             ['original-count','current-count'].forEach(id => {
                                 const _t = document.getElementById(id);
                                 if (_t) _t.innerHTML = _tallyEmpty;
@@ -5363,7 +5360,7 @@ function cancelTimer() {
                                 if (_t) _t.innerHTML = _revealEmpty;
                             });
                             const _rtList = document.getElementById('revote-tally-list');
-                            if (_rtList) _rtList.innerHTML = '<div style="color:#666;">No revotes cast yet</div>';
+                            if (_rtList) _rtList.innerHTML = '<div style="color:#C4C4C8;">No revotes cast yet</div>';
                             // • Hide second-vote tally sections
                             ['revote-section','second-vote-count','revote-reveal-section'].forEach(id => {
                                 const _s = document.getElementById(id);
@@ -5398,7 +5395,7 @@ function cancelTimer() {
                             console.log('✅ Host UI reset in place — no disconnect');
                         }).catch(err => {
                             console.error('❌ Reset failed:', err);
-                            alert('Reset failed: ' + err.message);
+                            svSay('Reset failed: ' + err.message);
                         });
                     });
                 }
@@ -5596,7 +5593,7 @@ function cancelTimer() {
                 const votes = votesSnapshot.val() || {};
                 
                 if (Object.keys(votes).length === 0) {
-                    alert('No votes found!');
+                    svSay('No votes found!');
                     return;
                 }
                 
@@ -5615,7 +5612,7 @@ function cancelTimer() {
                     .map(s => parseInt(s));
                 
                 if (tiedSeats.length <= 1) {
-                    alert('No tie to resolve!');
+                    svSay('No tie to resolve!');
                     return;
                 }
                 
@@ -5734,77 +5731,10 @@ function cancelTimer() {
             });
         });
 
-        function showTurretInviteModal() {
-            // Check current phase
-            database.ref('game/phase').once('value', (phaseSnap) => {
-                const currentPhase = phaseSnap.val();
-                
-                let sourceRoom = 'main'; // Default source
-                
-                if (currentPhase === 'night') {
-                    sourceRoom = 'waiting'; // During night, invite from waiting room
-                }
-                
-                // Get all players in the source room
-                database.ref('players').once('value', (snapshot) => {
-                    const roomPlayers = [];
-                    snapshot.forEach((child) => {
-                        const player = child.val();
-                        if (player.room === sourceRoom && !player.isHost) {
-                            roomPlayers.push({
-                                id: child.key,
-                                name: player.name,
-                                seat: player.seat
-                            });
-                        }
-                    });
-                    
-                    if (roomPlayers.length === 0) {
-                        alert(`No players in ${sourceRoom === 'waiting' ? 'waiting room' : 'main room'} to invite`);
-                        return;
-                    }
-                    
-                    // Build checkbox list
-                    let html = '<div style="max-height: 300px; overflow-y: auto;">';
-                    roomPlayers.forEach(player => {
-                        html += `
-                            <label style="display: block; padding: 8px; cursor: pointer;">
-                                <input type="checkbox" class="turret-invite-checkbox" value="${player.id}" 
-                                    style="margin-right: 8px;">
-                                ${player.name}${player.seat ? ` (Seat ${player.seat})` : ''}
-                            </label>
-                        `;
-                    });
-                    html += '</div>';
-                    
-                    showConfirmation(
-                        'Invite Players to Turret',
-                        html,
-                        'Send Invitations',
-                        () => {
-                            // Get checked players
-                            const checkboxes = document.querySelectorAll('.turret-invite-checkbox:checked');
-                            checkboxes.forEach(checkbox => {
-                                const pid = checkbox.value;
-                                database.ref('players/' + pid + '/invitationCount').once('value', (snap) => {
-                                    const count = snap.val() || 0;
-                                    database.ref('players/' + pid).update({
-                                        invitedTo: 'turret',
-                                        invitationCount: count + 1
-                                    });
-                                    console.log('Turret invite sent to:', pid, '(count:', count + 1, ')');
-                                });
-                            });
-                            console.log(`Sending turret invitations to ${checkboxes.length} players`);
-                        }
-                    );
-                });
-            });
-        }
     </script>
 
     <!-- End Game: Winners Overlay -->
-    <div id="endgame-winners-names-display" style="display:none; position:fixed; top:100px; left:50%; transform:translateX(-50%); font-size:4rem; font-weight:900; text-align:center; z-index:9400; pointer-events:none; letter-spacing:0.04em; white-space:nowrap;"></div>
+    <div id="endgame-winners-names-display" role="region" aria-label="Winners" style="display:none;"></div>
 
     <!-- Confirmation Modal -->
     <div class="modal" id="confirmation-modal">
@@ -5821,21 +5751,22 @@ function cancelTimer() {
     <!-- Tiebreaker Wheel Modal -->
     <div class="modal" id="tiebreaker-wheel-modal" style="display: none;">
         <div class="modal-content" style="max-width: 600px; text-align: center;">
-            <h2 style="color: #FFD700; margin-bottom: 20px;">🎡 FINAL TIEBREAKER WHEEL 🎡</h2>
-            <div style="position: relative; width: 500px; height: 500px; margin: 0 auto;">
+            <h2 style="color: #FFD700; margin-bottom: 20px;">Final Tiebreaker Wheel</h2>
+            <div class="wheel-box">
                 <canvas id="wheel-canvas" width="500" height="500" style="transition: transform 0.05s;"></canvas>
                 <!-- Pointer at top -->
                 <div style="position: absolute; top: -20px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 30px solid #DC143C; z-index: 10;"></div>
             </div>
 
+            <div class="wheel-side">
             <!-- Wheel Controls -->
-            <div style="display: flex; gap: 20px; margin-top: 20px; align-items: center; justify-content: center;">
+            <div class="wheel-settings" style="display: flex; gap: 20px; margin-top: 20px; align-items: center; justify-content: center;">
                 <div style="display: flex; flex-direction: column; align-items: center;">
-                    <label style="color: #FFD700; margin-bottom: 5px; font-size: 0.9rem;">Instances per Player</label>
+                    <label for="wheel-instances" style="color: #FFD700; margin-bottom: 5px; font-size: 0.9rem;">Instances per Player</label>
                     <input type="number" id="wheel-instances" min="1" max="20" value="1" style="width: 80px; padding: 8px; font-size: 1rem; text-align: center; background: rgba(255,255,255,0.1); border: 2px solid #FFD700; border-radius: 5px; color: white;">
                 </div>
                 <div style="display: flex; flex-direction: column; align-items: center;">
-                    <label style="color: #FFD700; margin-bottom: 5px; font-size: 0.9rem;">Spin Duration (sec)</label>
+                    <label for="wheel-duration" style="color: #FFD700; margin-bottom: 5px; font-size: 0.9rem;">Spin Duration (sec)</label>
                     <input type="number" id="wheel-duration" min="3" max="30" value="5" style="width: 80px; padding: 8px; font-size: 1rem; text-align: center; background: rgba(255,255,255,0.1); border: 2px solid #FFD700; border-radius: 5px; color: white;">
                 </div>
             </div>
@@ -5852,6 +5783,11 @@ function cancelTimer() {
             const letter = sessionStorage.getItem('prodLetter');
             if (letter) {
                 try {
+                    // Remember who this was, so a refresh does not ask for the name again
+                    sessionStorage.setItem('prodRestore', JSON.stringify({
+                        name: sessionStorage.getItem('playerName') || '',
+                        pronouns: (window.currentUser && window.currentUser.pronouns) || ''
+                    }));
                     database.ref('players/prod-' + letter).remove();
                     database.ref('prodSeats/' + letter).update({ claimed: false, name: null });
                 } catch(e) {}
@@ -5863,13 +5799,14 @@ function cancelTimer() {
             </script>
 
             <button onclick="spinWheel()" id="spin-wheel-btn" class="control-button primary" style="margin-top: 20px; font-size: 1.2rem; padding: 15px 40px;">
-                SPIN THE WHEEL
+                Spin the Wheel
             </button>
-            <div id="wheel-result" style="margin-top: 20px; font-size: 2rem; font-weight: bold; color: #FFD700; min-height: 60px;"></div>
+            <div id="wheel-result" class="wheel-result" role="status"></div>
             
-            <button onclick="closeTiebreakerWheel()" class="control-button secondary" style="margin-top: 20px;">
-                CLOSE WHEEL
+            <button onclick="closeTiebreakerWheel()" class="control-button secondary" style="margin-top: 12px;">
+                Close Wheel
             </button>
+            </div>
         </div>
     </div>
 </body>

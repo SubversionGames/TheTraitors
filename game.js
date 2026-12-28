@@ -338,6 +338,7 @@ function setupFirebaseListeners() {
         const phaseElement = document.getElementById('phase-name');
         if (phaseElement && phase) {
             const phaseNames = {
+                'waiting': 'Waiting for the Host to Start',
                 'lobby': 'Lobby - Select Your Seat',
                 'breakfast': 'Breakfast',
                 'talk': 'Talk Time',
@@ -485,6 +486,7 @@ function setupFirebaseListeners() {
             
             // Phase names for display
             const phaseNames = {
+                'waiting': 'Waiting for the Host to Start',
                 'lobby': 'Lobby - Select Your Seat',
                 'breakfast': 'Breakfast',
                 'talk': 'Talk Time',
@@ -856,7 +858,7 @@ function setupFirebaseListeners() {
                         'second-vote-tally-content'];
         panels.forEach(id => {
             const el = document.getElementById(id);
-            if (el) el.innerHTML = '<div style="color:#666;">No votes yet</div>';
+            if (el) el.innerHTML = '<div style="color:#C4C4C8;">No votes yet</div>';
         });
         // Hide second vote sections (both host-side and player-side)
         ['second-vote-count','revote-reveal-section','second-vote-section'].forEach(id => {
@@ -988,7 +990,7 @@ function setupFirebaseListeners() {
                 'border-bottom:1px solid rgba(255,255,255,0.07)',
                 'color:#e0e0e0',
             ].join(';');
-            entry.innerHTML = `<span style="color:#888;min-width:18px;font-size:0.8rem;">${idx + 1}.</span>`
+            entry.innerHTML = `<span style="color:#C4C4C8;min-width:18px;font-size:0.8rem;">${idx + 1}.</span>`
                 + `<span style="font-weight:600;">${name}</span>`;
             listEl.appendChild(entry);
         });
@@ -1132,8 +1134,8 @@ function setupFirebaseListeners() {
                     if (_nts) _nts.style.display = 'none';
                 }
                 if (currentUser.role === 'host') {
-                    const _tallyEmpty = '<div style="color:#666;">No votes cast yet</div>';
-                    const _revealEmpty = '<div style="color:#666;">No votes revealed yet</div>';
+                    const _tallyEmpty = '<div style="color:#C4C4C8;">No votes cast yet</div>';
+                    const _revealEmpty = '<div style="color:#C4C4C8;">No votes revealed yet</div>';
                     ['original-count','current-count'].forEach(id => {
                         const _t = document.getElementById(id);
                         if (_t) _t.innerHTML = _tallyEmpty;
@@ -1557,7 +1559,7 @@ function setupFirebaseListeners() {
     function _doShowVoteConfirmation(seatNumber) {
         database.ref('game/firstVote/votingLocked').once('value', (snap) => {
             if (snap.val()) {
-                alert('Voting is closed');
+                svSay('Voting is closed');
                 return;
             }
             
@@ -1585,7 +1587,7 @@ function setupFirebaseListeners() {
                                         () => {} // Do nothing on OK
                                     );
                                 } else {
-                                    alert(`You can only vote for players who are tied: ${tiedNames}`);
+                                    svSay(`You can only vote for players who are tied: ${tiedNames}`);
                                 }
                             });
                             return;
@@ -1616,9 +1618,7 @@ function setupFirebaseListeners() {
                 () => castVote(seatNumber)
             );
         } else {
-            if (confirm(`Lock in your vote for ${playerName}?`)) {
-                castVote(seatNumber);
-            }
+            svAsk('Lock In Vote', `Lock in your vote for ${playerName}?`, 'Lock In Vote', () => castVote(seatNumber));
         }
     }
 
@@ -1632,7 +1632,7 @@ function setupFirebaseListeners() {
         database.ref('game/firstVote').once('value', (snapshot) => {
             const voting = snapshot.val();
             if (!_fromPill && (!voting || !voting.active || voting.votingLocked)) {
-                alert('Voting is closed.');
+                svSay('Voting is closed.');
                 return;
             }
             
@@ -1963,6 +1963,7 @@ function setupFirebaseListeners() {
 
     function exitCircleOfTruth() {
         console.log('📤 EXITING CIRCLE OF TRUTH PHASE');
+        _resetCotSeat(window._lastCotSeat); // back to the normal table, even if End Circle was not pressed
             
         // Remove listeners
         if (window.circleListener) {
@@ -2123,7 +2124,7 @@ function setupFirebaseListeners() {
                     nameElement.textContent = data.votedFor;
                     nameElement.style.fontFamily = "'ShootingStar', cursive";
                     nameElement.style.color = '#fff';
-                    nameElement.style.fontSize = '1.3rem';
+                    nameElement.style.fontSize = '';
                 } else if (data.playerName && data.playerName !== 'Empty') {
                     // Restore normal player display
                     nameElement.textContent = data.playerName;
@@ -2452,7 +2453,7 @@ function showVoteOnNameTag(seatNumber, votedForName, playerView) {
     // Set all styles EXCEPT display
     nameElement.style.fontFamily = "'ShootingStar', cursive";
     nameElement.style.color = '#fff';
-    nameElement.style.fontSize = '1.3rem';
+    nameElement.style.fontSize = '';
     nameElement.style.textAlign = 'center';
     nameElement.style.visibility = 'hidden'; // Hide but keep space
     nameElement.style.display = 'block';
@@ -2508,7 +2509,7 @@ function updateVoteTally(votes, targetElement = 'original-count') {
     
     // Display tally
     if (Object.keys(voteCounts).length === 0) {
-        contentElement.innerHTML = '<div style="color: #666;">No votes cast yet</div>';
+        contentElement.innerHTML = '<div style="color:#C4C4C8;">No votes cast yet</div>';
         return;
     }
     
@@ -2552,9 +2553,6 @@ function showRevealButton() {
         revealBtn.textContent = 'Reveal Vote';
         revealBtn.style.cssText = `
             position: fixed;
-            bottom: 80px;
-            left: 50%;
-            transform: translateX(-50%);
             padding: 12px 24px;
             font-size: 1rem;
             z-index: 200;
@@ -2614,19 +2612,20 @@ function _buildPillOverlay(eligible, isRevote) {
     if (!overlay) return;
 
     // Reset state
+    svLocked('vote-pill-overlay', '');
     window._pillSelectedSeat = null;
     window.votePillLocked = false;
-    if (title)    title.textContent    = isRevote ? '🗳️ Revote' : '🗳️ Cast Your Vote';
+    if (title)    title.textContent    = isRevote ? 'Revote' : 'Cast Your Vote';
     if (subtitle) subtitle.textContent = isRevote
         ? 'Only tied players are shown. Select one to vote.'
         : 'Select a player to vote for, then lock in.';
     if (selEl)    selEl.textContent    = '';
     if (lockedMsg) {
         lockedMsg.style.display = 'none';
-        lockedMsg.textContent   = '✅ Vote locked in! Waiting for reveal...';
+        lockedMsg.textContent   = 'Vote locked in! Waiting for reveal...';
         lockedMsg.style.color   = '#4CAF50'; // restore default green
     }
-    if (lockBtn) { lockBtn.style.opacity = '0.4'; lockBtn.style.pointerEvents = 'none'; }
+    if (lockBtn) lockBtn.disabled = true;
     if (btnCont)  btnCont.innerHTML    = '';
 
     eligible.sort((a, b) => (a.seat || 0) - (b.seat || 0));
@@ -2648,7 +2647,7 @@ function _buildPillOverlay(eligible, isRevote) {
             btn.style.background  = 'rgba(220,20,60,0.6)';
             btn.style.borderColor = '#DC143C';
             if (selEl) selEl.textContent = 'Voting for: ' + btn.textContent;
-            if (lockBtn) { lockBtn.style.opacity = '1'; lockBtn.style.pointerEvents = 'auto'; }
+            if (lockBtn) lockBtn.disabled = false;
         };
         if (btnCont) btnCont.appendChild(btn);
     });
@@ -2661,8 +2660,10 @@ window.lockInPillVote = function() {
     window.votePillLocked = true;
     const lockBtn   = document.getElementById('vote-pill-lock-btn');
     const lockedMsg = document.getElementById('vote-pill-locked-msg');
-    if (lockBtn)   { lockBtn.style.opacity = '0.4'; lockBtn.style.pointerEvents = 'none'; }
+    if (lockBtn)   lockBtn.disabled = true;
     if (lockedMsg)   lockedMsg.style.display = 'block';
+    const _picked = document.querySelector('#vote-pill-buttons button[data-seat="' + window._pillSelectedSeat + '"]');
+    svLocked('vote-pill-overlay', _picked ? _picked.textContent : '');
     window.castVote(window._pillSelectedSeat, true); // true = fromPill, skip active guard
 };
 
@@ -2685,6 +2686,7 @@ function _applyPillHostChange(data) {
             btn.style.borderWidth  = isNew ? '3px' : '2px';
         });
         if (_bDisplay) _bDisplay.textContent = 'Voting to banish: ' + data.name;
+        svLocked('banishment-vote-overlay', data.name);
         if (_bLock)    _bLock.disabled = true;
         if (_bMsg) {
             _bMsg.textContent    = data.changedBy + ' changed your vote to ' + data.name + '.';
@@ -2712,11 +2714,12 @@ function _applyPillHostChange(data) {
 
     // Update selection display
     if (selEl) selEl.textContent = 'Voting for: ' + data.name;
+    svLocked('vote-pill-overlay', data.name);
 
     // Lock the overlay (vote is now locked in by host)
     window.votePillLocked = true;
     window._pillSelectedSeat = data.seat || null; // record the new target seat
-    if (lockBtn) { lockBtn.style.opacity = '0.4'; lockBtn.style.pointerEvents = 'none'; }
+    if (lockBtn) lockBtn.disabled = true;
 
     // Show changed-by message
     if (lockedMsg) {
@@ -2905,10 +2908,10 @@ function _resetCotSeat(seatNumber) {
     if (!seatNumber) return;
     const seat = document.getElementById('seat-' + seatNumber);
     if (seat) {
-        seat.style.transition = 'transform 0.5s ease';
         seat.style.transform = 'translate(-50%, -50%)';
         seat.style.removeProperty('z-index');
         delete seat.dataset.cotActive;
+        document.documentElement.classList.remove('ui-circle');
         const label = seat.querySelector('.seat-label') || seat.querySelector('[class*="label"]');
         if (label) { label.style.visibility = ''; label.style.transform = ''; label.style.transformOrigin = ''; }
     }
@@ -2917,6 +2920,7 @@ function _resetCotSeat(seatNumber) {
         const _s = document.getElementById('seat-' + _i);
         if (_s) _s.style.removeProperty('z-index');
     }
+    window.svCircle(); // everyone moves back to their usual place
     window._lastCotSeat = null;
     console.log('🔄 CoT seat', seatNumber, 'reset to normal size');
 }
@@ -2941,9 +2945,13 @@ function handleCircleUpdate(snapshot) {
     const seat = document.getElementById(`seat-${data.seatNumber}`);
     
     if (!seat) {
-        console.error('❌ Seat element not found:', `seat-${data.seatNumber}`);
+        // Someone who just refreshed: their seats are not drawn yet, so try again shortly
+        setTimeout(() => {
+            if (window._lastCotSeat === data.seatNumber && (window._cotTries = (window._cotTries || 0) + 1) < 100) handleCircleUpdate(snapshot);
+        }, 300);
         return;
     }
+    window._cotTries = 0;
     
     console.log('📏 Applying transform to seat', data.seatNumber);
     
@@ -2963,8 +2971,7 @@ function handleCircleUpdate(snapshot) {
     
     // Apply CoT seat — z-index 1000 !important beats CSS z-index:50 !important
     // (later-declared inline important wins when specificity is equal)
-    seat.style.transition = 'transform 0.5s ease';
-    seat.style.transform = 'translate(-50%, -50%) scale(2.0)';
+    seat.style.transform = 'translate(-50%, -50%)';
     seat.style.setProperty('z-index', '1000', 'important');
     
     // Hide the name label while the seat is enlarged for CoT.
@@ -2972,8 +2979,10 @@ function handleCircleUpdate(snapshot) {
     // Hiding it is the cleanest solution — the user confirmed this is acceptable.
     const _cotLabel = seat.querySelector('.seat-label') || seat.querySelector('[class*="label"]');
     if (_cotLabel) _cotLabel.style.visibility = 'hidden';
+    document.querySelectorAll('.video-seat[data-cot-active]').forEach((s) => { if (s !== seat) { delete s.dataset.cotActive; const l = s.querySelector('.seat-label'); if (l) l.style.visibility = ''; } });
     seat.dataset.cotActive = 'true';
-    
+    document.documentElement.classList.add('ui-circle');
+    window.svCircle(); // enlarges them in a clear space and moves everyone else aside
     console.log('✅ Enlarged seat', data.seatNumber, 'with z-index 1000 above all neighbours');
 }
 
@@ -3009,9 +3018,6 @@ function showRoleRevealButton() {
         btn.textContent = 'Reveal Role (SPACE)';
         btn.style.cssText = `
             position: fixed;
-            bottom: 80px;
-            left: 50%;
-            transform: translateX(-50%);
             padding: 15px 30px;
             background: #DC143C;
             color: white;
@@ -3087,6 +3093,7 @@ function revealRole() {
         const phaseElement = document.getElementById('phase-name');
         if (phaseElement && phase) {
             const phaseNames = {
+                'waiting': 'Waiting for the Host to Start',
                 'lobby': 'Lobby - Select Your Seat',
                 'breakfast': 'Breakfast',
                 'talk': 'Talk Time',
@@ -3258,232 +3265,13 @@ function generateVideoSeats() {
         s.style.visibility = 'hidden';
     });
 
-    // ============================================
-    // DEFINE THREE SECTIONS OF THE PAGE
-    // ============================================
-    
-    const viewportWidth = document.documentElement.clientWidth;
-    const viewportHeight = window.innerHeight;
-    
-    // On narrow mobile screens the right-side tab panel becomes a bottom bar,
-    // freeing the full width for seats. Shrink the side section margins accordingly.
-    const _isMobile = viewportWidth <= 600;
-    // Landscape phone: wide but very short — treat like mobile for sizing purposes
-    const _isLandscapeMobile = !_isMobile && viewportHeight <= 500 && viewportWidth <= 1024;
-    const _isMobileLayout = _isMobile || _isLandscapeMobile;
-    // Define section widths as percentages (21% of viewport)
-    const sectionWidthPercent = _isMobileLayout ? 6 : 12; // Each side section is 12% of viewport
-    const sectionWidthPx = (viewportWidth * sectionWidthPercent) / 100;
-    
-    console.log(`Section width: ${sectionWidthPx}px = ${sectionWidthPercent.toFixed(2)}%`);
-    
-    // LEFT SECTION: Host seat area (mirrored from side panel)
-    const leftSectionWidth = (viewportWidth * sectionWidthPercent) / 100;
-    const leftSectionRight = leftSectionWidth; // Right border of left section
-    
-    // RIGHT SECTION: Side panel area
-    const rightSectionWidth = (viewportWidth * sectionWidthPercent) / 100;
-    const rightSectionLeft = viewportWidth - rightSectionWidth; // Left border of right section
-    
-    // CENTER SECTION: Player seats and timer
-    const centerSectionLeft = leftSectionRight;
-    const centerSectionRight = rightSectionLeft;
-    const centerSectionWidth = centerSectionRight - centerSectionLeft;
-    const centerSectionCenterX = centerSectionLeft + (centerSectionWidth / 2);
-    
-    console.log(`Left section: 0px to ${leftSectionRight.toFixed(0)}px`);
-    console.log(`Center section: ${centerSectionLeft.toFixed(0)}px to ${centerSectionRight.toFixed(0)}px (${centerSectionWidth.toFixed(0)}px wide)`);
-    console.log(`Right section: ${rightSectionLeft.toFixed(0)}px to ${viewportWidth}px`);
-    console.log(`Center of center section: ${centerSectionCenterX.toFixed(0)}px`);
-    
-    // Boundaries for player seats (center section only)
-    const leftBorderX = centerSectionLeft;
-    const rightBorderX = centerSectionRight;
-    const topBorderY = 20;
-    const bottomBorderY = viewportHeight - (_isMobileLayout ? 110 : 50); // extra room for mobile/landscape bottom bar
-    
-    // Calculate seating area dimensions (center section)
-    const seatingAreaWidth = centerSectionWidth;
-    const seatingAreaHeight = bottomBorderY - topBorderY;
-    
-    // Center point is center of CENTER SECTION
-    const centerX = centerSectionCenterX;
-    const centerY = viewportHeight / 2; // Vertical center of viewport
-    
-    // ============================================
-    // DYNAMIC SEAT SIZING (responsive to screen size)
-    // ============================================
-    
-    // Calculate optimal seat size based on available space
-    // Need to fit: 8 seats horizontally in top/bottom rows with gaps
-    const topRowSeats = 8;
-    const horizontalGapPercentage = 0.015; // 1.5% gap between seats
-    const totalHorizontalGaps = topRowSeats + 1; // Gaps on sides and between
-    const totalGapWidth = seatingAreaWidth * horizontalGapPercentage * totalHorizontalGaps;
-    const availableForSeats = seatingAreaWidth - totalGapWidth;
-    const maxSeatFromWidth = availableForSeats / topRowSeats;
-    
-    // Need to fit: 3 rows vertically with gaps
-    const verticalRows = 3;
-    const verticalGapPercentage = 0.08; // 8% vertical gap
-    const totalVerticalGaps = verticalRows + 1;
-    const totalVerticalGapHeight = seatingAreaHeight * verticalGapPercentage * totalVerticalGaps;
-    const availableForHeight = seatingAreaHeight - totalVerticalGapHeight;
-    const maxSeatFromHeight = availableForHeight / verticalRows;
-    
-    // Player seat size: smaller of width/height constraint
-    const calculatedPlayerSize = Math.min(maxSeatFromWidth, maxSeatFromHeight);
-    
-    // Apply min/max constraints
-    const minPlayerSize = _isMobileLayout ? 48 : 80; // Smaller minimum on mobile/landscape
-    const maxPlayerSize = 200; // Maximum 200px for large screens
-    const finalPlayerSize = Math.min(Math.max(calculatedPlayerSize, minPlayerSize), maxPlayerSize);
-    
-    // Host seat: double the player size
-    const finalHostSize = finalPlayerSize * 2;
-    
-    console.log(`Calculated sizes: player=${finalPlayerSize.toFixed(0)}px, host=${finalHostSize.toFixed(0)}px`);
-    
-    // ============================================
-    // CALCULATE POSITIONS (8-9-8 layout)
-    // ============================================
-    
-    const seats = [];
-    
-    // Calculate spacing
-    const horizontalGap = seatingAreaWidth * horizontalGapPercentage;
-    const verticalGap = seatingAreaHeight * verticalGapPercentage;
-    
-    // ============================================
-    // CREATE 8x3 GRID OF PLAYER SEATS
-    // ============================================
-    
-    // Get seat count from Firebase (default to 24)
+    // Positions and sizes are worked out by svLayout() in ui.js, which fits the
+    // seats into whatever space the panel, tabs and title leave. Here we only
+    // make sure the right number of seats exists.
     const totalSeats = window.currentMainSeatCount || 24;
-    
-    // Calculate optimal grid layout based on seat count
-    // Always use 8 columns max, and calculate rows needed
-    let rows, cols;
-    cols = _isMobile ? 6 : 8; // 6 columns on mobile for larger tap targets
+    const seats = [];
+    for (let n = 1; n <= totalSeats; n++) seats.push({ number: n, x: 0, y: 0, size: 80 });
 
-    if (totalSeats <= 8) {
-        rows = 1;
-    } else if (totalSeats <= 16) {
-        rows = 2;
-    } else if (totalSeats <= 24) {
-        rows = 3;
-    } else if (totalSeats <= 32) {
-        rows = 4;
-    } else {
-        // For more than 32, add more rows as needed
-        rows = Math.ceil(totalSeats / cols);
-    }
-    
-    console.log(`Creating ${rows}x${cols} grid for ${totalSeats} seats (will generate exactly ${rows * cols} seats)`);
-    
-    
-    // Calculate spacing to fit in CENTER SECTION with tight margins
-    const sideMargin = 20; // Small margin from red lines
-    const availableWidth = centerSectionWidth - (2 * sideMargin); // Margin on both sides
-    const availableHeight = seatingAreaHeight;
-    
-    // Calculate spacing: seats fill the width from left red line to right red line
-    const horizontalSpacing = (availableWidth - cols * finalPlayerSize) / (cols - 1); // Gaps BETWEEN seats only
-    const verticalSpacing = (availableHeight - rows * finalPlayerSize) / (rows + 1);
-    
-    // Calculate total grid dimensions
-    const totalGridWidth = cols * finalPlayerSize + (cols - 1) * horizontalSpacing;
-    const totalGridHeight = rows * finalPlayerSize + (rows - 1) * verticalSpacing;
-    
-    // Grid starts at left red line (with small margin)
-    // Add half seat size because transform: translate(-50%, -50%) centers the seat on this point
-    const gridStartX = centerSectionCenterX - (totalGridWidth / 2) + (finalPlayerSize / 2);
-    
-    // DEBUG: Verify centering (should be 0)
-    const gridMiddleX = centerSectionCenterX; // Grid IS centered at this point
-    const offsetFromCenter = 0; // Should be 0 by design
-    
-    console.log(`Grid start: ${gridStartX.toFixed(0)}px`);
-    console.log(`Grid middle: ${gridMiddleX.toFixed(0)}px`);
-    console.log(`Center section center: ${centerSectionCenterX.toFixed(0)}px`);
-    console.log(`Offset from center: ${offsetFromCenter.toFixed(0)}px (should be ~0)`);
-
-    // Center the ENTIRE grid vertically on page
-    const middleRowY = viewportHeight / 2;
-    
-    // Start position should center the entire grid
-    const gridStartY = middleRowY - (totalGridHeight / 2) + (finalPlayerSize / 2);
-    
-    console.log(`Grid will be vertically centered: total height ${totalGridHeight.toFixed(0)}px, start Y: ${gridStartY.toFixed(0)}px`);
-    console.log(`Creating ${rows}x${cols} grid with spacing: H=${horizontalSpacing.toFixed(0)}px, V=${verticalSpacing.toFixed(0)}px`);
-    
-            // Calculate seat distribution per row (symmetrical pattern)
-            const seatsPerRow = [];
-            const baseSeatsPerRow = Math.floor(totalSeats / rows);
-            const extraSeats = totalSeats % rows;
-            
-            // Start with base seats for all rows
-            for (let i = 0; i < rows; i++) {
-                seatsPerRow.push(baseSeatsPerRow);
-            }
-            
-            // Add extra seats in this order for 3 rows: top, bottom, middle
-            // For 24 seats (0 extra): [8, 8, 8]
-            // For 23 seats (2 extra): [8, 8, 7] -> top and bottom get extras
-            // For 22 seats (1 extra): [8, 7, 7] -> only top gets extra
-            // For 21 seats (0 extra): [7, 7, 7]
-            
-            if (rows === 3) {
-                // Special handling for 3 rows: distribute extras to outer rows first
-                if (extraSeats === 2) {
-                    seatsPerRow[0]++; // Top
-                    seatsPerRow[2]++; // Bottom
-                    // Middle stays at base (this gives us 8-7-8 for 23 seats)
-                } else if (extraSeats === 1) {
-                    seatsPerRow[1]++; // Middle only
-                    // Top and bottom stay at base (this gives us 7-8-7 for 22 seats)
-                }
-                // If extraSeats === 0, all rows stay at base (gives us 8-8-8 for 24 or 7-7-7 for 21)
-            } else {
-                // For other row counts, distribute from outside toward center
-                for (let i = 0; i < extraSeats; i++) {
-                    if (i % 2 === 0) {
-                        seatsPerRow[Math.floor(i / 2)]++; // Top rows first
-                    } else {
-                        seatsPerRow[rows - 1 - Math.floor(i / 2)]++; // Bottom rows
-                    }
-                }
-            }
-    
-            console.log(`Total seats: ${totalSeats}, Base per row: ${baseSeatsPerRow}, Extra seats: ${extraSeats}`);
-            console.log(`Seat distribution per row: [${seatsPerRow.join(', ')}]`);
-            
-            let seatNumber = 1; // Players start at seat 1 (host is seat A)
-            
-            // Generate seats row by row with centering
-            for (let row = 0; row < rows; row++) {
-            const seatsInThisRow = seatsPerRow[row];
-            const missingSeats = cols - seatsInThisRow;
-            const rowOffset = missingSeats / 2; // Center the row
-            
-            for (let col = 0; col < seatsInThisRow; col++) {
-                const x = gridStartX + ((col + rowOffset) * (finalPlayerSize + horizontalSpacing));
-                const y = gridStartY + (row * (finalPlayerSize + verticalSpacing));
-                
-                seats.push({
-                    number: seatNumber,
-                    x: x,
-                    y: y,
-                    size: finalPlayerSize
-                });
-                
-                seatNumber++;
-
-            }
-        }
-    
-    console.log(`Generated ${seats.length} player seats in ${rows}x${cols} grid`);
-    
     // ============================================
     // CREATE SEAT ELEMENTS
     // ============================================
@@ -3500,11 +3288,6 @@ function generateVideoSeats() {
         // REUSE existing seat element if it exists — avoids destroying video/name
         let seatElement = document.getElementById(`seat-${seat.number}`);
         if (seatElement) {
-            // Just reposition — no DOM rebuild, video and name preserved
-            seatElement.style.left   = `${seat.x}px`;
-            seatElement.style.top    = `${seat.y}px`;
-            seatElement.style.width  = `${seat.size}px`;
-            seatElement.style.height = `${seat.size}px`;
             // Reset onclick to normal seat-selection handler so stale voting
             // handlers from a previous round don't persist on reused elements.
             if (!seatElement.dataset.votingClickHandler) {
@@ -3589,10 +3372,10 @@ function generateVideoSeats() {
         // at an incorrect position. It will be revealed at the end of
         // generateVideoSeats() once all positions are finalised.
         seatElement2.style.visibility = 'hidden';
-        document.body.appendChild(seatElement2);
+        document.getElementById('seat-area').appendChild(seatElement2);
     });
     
-    console.log(`Generated 24 player seats in 8x3 grid layout`);
+    window.svLayout();
 
     // Reveal all player seats now that every seat has its final position.
     // They were hidden at the top of this function to prevent a flash at
@@ -3640,56 +3423,19 @@ function generateVideoSeats() {
         // Clear existing room seats
         container.innerHTML = '';
         
-        // Get layout configuration
-        const layout = getLayoutForSeatCount(seatLimit);
-        const { rows, cols, pattern } = layout;
-        
-        // Calculate positioning
-        const viewportWidth = window.innerWidth;
-        const viewportHeight = window.innerHeight;
-        
-        // Seat size matching main roundtable calculation
-        const seatSize = Math.min(200, viewportWidth * 0.156);
-        window.currentRoomSeatSize = seatSize; // stored for hand indicator sizing
-        const horizontalSpacing = seatSize * 0.3;
-        const verticalSpacing = seatSize * 0.3;
-        
-        // Calculate total grid dimensions
-        const totalWidth = (cols * seatSize) + ((cols - 1) * horizontalSpacing);
-        const totalHeight = (rows * seatSize) + ((rows - 1) * verticalSpacing);
-        
-        // Center the grid
-        const startX = (viewportWidth - totalWidth) / 2;
-        const startY = (viewportHeight - totalHeight) / 2;
-        
+        // Positions and sizes come from svLayout() in ui.js
         let seatIndex = 0;
-        
-        // Generate seats row by row
-        for (let row = 0; row < rows; row++) {
-            const seatsInRow = pattern[row];
-            const rowWidth = (seatsInRow * seatSize) + ((seatsInRow - 1) * horizontalSpacing);
-            const rowStartX = (viewportWidth - rowWidth) / 2;
-            
-            for (let col = 0; col < seatsInRow; col++) {
-                if (seatIndex >= seatLimit) break;
-                
+        for (let n = 0; n < seatLimit; n++) {
+            {
                 seatIndex++;
-                
-                const x = rowStartX + (col * (seatSize + horizontalSpacing));
-                const y = startY + (row * (seatSize + verticalSpacing));
-                
+
                 // Create seat element
                 const seatElement = document.createElement('div');
                 seatElement.id = `room-seat-${seatIndex}`;
                 seatElement.className = 'video-seat room-seat';
                 seatElement.style.cssText = `
                     position: absolute;
-                    left: ${x}px;
-                    top: ${y}px;
-                    width: ${seatSize}px;
-                    height: ${seatSize}px;
                     pointer-events: auto;
-                    transition: all 0.3s ease-out;
                 `;
                 
                 // Video container
@@ -3731,7 +3477,7 @@ function generateVideoSeats() {
             }
         }
         
-        console.log(`✅ Generated ${seatIndex} room seats for ${roomId}`);
+        window.svLayout();
     }
 
     // Show room overlay with seats (GLOBAL for player.html access)
@@ -3891,43 +3637,15 @@ function generateVideoSeats() {
     // Mark that seats have been generated
     window.seatsGenerated = true;
 
-    // Store values for host positioning
-    window.seatingCenterX = centerX;
-    window.seatingCenterY = centerY;
-    window.currentPlayerSize = finalPlayerSize;
-    window.currentHostSize = finalHostSize;
+    // ============================================
+    // HOST SEAT (positioned by svLayout in ui.js)
+    // ============================================
 
-    // ============================================
-    // POSITION HOST SEAT IN LEFT SECTION
-    // ============================================
-    
     const hostSeat = document.getElementById('seat-A');
     if (hostSeat) {
-        let hostX, hostY, actualHostSize;
-        if (_isMobileLayout) {
-            // On mobile the left section is only ~23px wide — too narrow to use.
-            // Instead, pin the host seat to the top-left with a clear margin
-            // so it's fully visible and not cut off by the screen edge.
-            actualHostSize = Math.min(finalHostSize, 70); // smaller on mobile — less overlap with seat 1
-            hostX = (actualHostSize / 2) + 8; // 8px from left edge
-            hostY = (actualHostSize / 2) + 8; // 8px from top edge
-        } else {
-            // Desktop: center host in left section
-            hostX = leftSectionWidth / 2;
-            hostY = leftSectionWidth / 2;
-            const maxHostSize = leftSectionWidth - 40; // 20px margin each side
-            actualHostSize = Math.min(finalHostSize, maxHostSize);
-        }
-        
         hostSeat.style.position = 'fixed';
-        hostSeat.style.left = `${hostX}px`;
-        hostSeat.style.top = `${hostY}px`;
-        hostSeat.style.width = `${actualHostSize}px`;
-        hostSeat.style.height = `${actualHostSize}px`;
         hostSeat.style.transform = 'translate(-50%, -50%)';
-        hostSeat.style.visibility = 'visible'; // reveal now that position is correct
-        
-        console.log(`Host positioned in left section: (${hostX.toFixed(0)}, ${hostY}) with size ${actualHostSize.toFixed(0)}px`);
+        hostSeat.style.visibility = 'visible';
 
         // Make seat-A clickable for prod members to request switch with main host
         if (hostSeat && !hostSeat._switchHandlerAdded) {
@@ -3942,7 +3660,7 @@ function generateVideoSeats() {
         }
 
         // Position production member seats below the main host
-        _positionProdSeats(hostX, hostY, actualHostSize, finalPlayerSize, leftSectionWidth);
+        _positionProdSeats();
 
         // After seat elements exist, do one direct read to set names/pronouns.
         // This covers the race where the players listener or _positionProdSeats
@@ -3970,7 +3688,6 @@ function generateVideoSeats() {
             });
         }, 500); // 500ms gives Firebase listeners time to fire first
 
-        console.log(`Host positioned at top-left: (${hostX}, ${hostY}) with size ${finalHostSize}px`);
     }
     
     // Re-attach rename handlers if function exists
@@ -4291,7 +4008,7 @@ function generateVideoSeats() {
             if (snapshot.val() && snapshot.val() !== currentUser.id) {
                 console.log('❌ Seat', seatNumber, 'taken by:', snapshot.val());
                 console.log('Current user:', currentUser.id);
-                alert('This seat is already taken. Please choose another.');
+                svSay('This seat is already taken. Please choose another.');
                 return Promise.reject('Seat taken');
             }
             
@@ -4639,7 +4356,7 @@ function generateVideoSeats() {
                         }
                         
                         pronounsElement.style.visibility = 'visible';
-                        pronounsElement.style.display = 'block';
+                        pronounsElement.style.display = '';
                         
                         console.log(`✅ Updated pronouns for seat ${i}: ${newPronounsText}`);
                     }
@@ -4728,6 +4445,11 @@ function generateVideoSeats() {
                 // Clear pronouns for empty seats
                 if (pronounsElement) {
                     pronounsElement.textContent = '';
+                    // Also forget any vote shown here, or the next person's pronouns stay hidden
+                    delete pronounsElement.dataset.showingVote;
+                    pronounsElement.style.visibility = '';
+                    pronounsElement.style.display = '';
+                    if (seatLabel) { delete seatLabel.dataset.showingVote; seatLabel.style.background = ''; }
                 }
                 // Hide controls for empty seats
                 const controls = document.getElementById(`controls-${i}`);
@@ -4769,7 +4491,7 @@ database.ref('game/revealedVoteDisplay').on('child_added', (snapshot) => {
             const _el = document.createElement('div');
             _el.id = 'vote-big-reveal-text';
             _el.textContent = (data.votedFor || '').toUpperCase();
-            _el.style.cssText = 'position:fixed;top:100px;left:50%;transform:translateX(-50%);font-size:5rem;font-weight:900;color:white;text-shadow:0 0 40px rgba(255,255,255,0.4);background:rgba(0,0,0,0.55);padding:10px 36px;border-radius:14px;border:2px solid rgba(255,255,255,0.35);z-index:9500;opacity:0;transition:opacity 0.5s;pointer-events:none;text-align:center;white-space:nowrap;letter-spacing:0.06em;text-transform:uppercase;';
+            _el.className = 'big-reveal';
             document.body.appendChild(_el);
             setTimeout(() => { _el.style.opacity = '1'; }, 10);
             setTimeout(() => { _el.style.opacity = '0'; }, 3000);
@@ -5021,7 +4743,7 @@ database.ref('game/secondVoteReveal/revealedVotes').on('child_added', (snapshot)
     const _el = document.createElement('div');
     _el.id = 'vote-big-reveal-text';
     _el.textContent = (voteData.votedFor || '').toUpperCase();
-    _el.style.cssText = 'position:fixed;top:100px;left:50%;transform:translateX(-50%);font-size:5rem;font-weight:900;color:white;text-shadow:0 0 40px rgba(255,255,255,0.4);background:rgba(0,0,0,0.55);padding:10px 36px;border-radius:14px;border:2px solid rgba(255,255,255,0.35);z-index:9500;opacity:0;transition:opacity 0.5s;pointer-events:none;text-align:center;white-space:nowrap;letter-spacing:0.06em;text-transform:uppercase;';
+    _el.className = 'big-reveal';
     document.body.appendChild(_el);
     setTimeout(() => { _el.style.opacity = '1'; }, 10);
     setTimeout(() => { _el.style.opacity = '0'; }, 3000);
@@ -5143,202 +4865,8 @@ function renameSelf() {
     editNameAndPronouns(currentUser.seat);
 }
 
-// Real-time resize handler
-let resizeTimeout;
-let lastWidth = window.innerWidth;
-let lastHeight = window.innerHeight;
-
-window.addEventListener('resize', () => {
-    // Don't regenerate if page is hidden/tab is not visible
-    if (document.hidden) {
-        console.log('⏭️ Skipping resize - page is hidden');
-        return;
-    }
-    
-    // Don't regenerate during active gameplay phases (prevents DevTools console resizes)
-    database.ref('game/phase').once('value', (phaseSnap) => {
-        const currentPhase = phaseSnap.val();
-        if (currentPhase === 'breakfast' || currentPhase === 'voting' || currentPhase === 'vote-reveal') {
-            console.log(`⏭️ Skipping resize during ${currentPhase} phase - active gameplay`);
-            return;
-        }
-        
-        clearTimeout(resizeTimeout);
-        
-        resizeTimeout = setTimeout(() => {
-            // Double-check page is still visible
-            if (document.hidden) {
-                console.log('⏭️ Skipping delayed resize - page became hidden');
-                return;
-            }
-            
-            // Only regenerate if dimensions actually changed significantly
-            const currentWidth = window.innerWidth;
-            const currentHeight = window.innerHeight;
-            
-            // Require at least 100px change to regenerate (filters out DevTools panel)
-            const widthDiff = Math.abs(currentWidth - lastWidth);
-            const heightDiff = Math.abs(currentHeight - lastHeight);
-            
-            if (widthDiff < 100 && heightDiff < 100) {
-                console.log(`⏭️ Skipping resize - change too small (${widthDiff}px x ${heightDiff}px)`);
-                return;
-            }
-            
-            console.log(`Window resized: ${lastWidth}x${lastHeight} → ${currentWidth}x${currentHeight}`);
-            lastWidth = currentWidth;
-            lastHeight = currentHeight;
-
-            // PRESERVE VIDEO ELEMENTS before regenerating
-            // Must move live DOM nodes — innerHTML loses the MediaStream srcObject
-            const videoNodes = {};
-            for (let i = 1; i <= 25; i++) {
-                const videoDiv = document.getElementById(`video-${i}`);
-                if (videoDiv && videoDiv.children.length > 0) {
-                    const frag = document.createDocumentFragment();
-                    while (videoDiv.firstChild) frag.appendChild(videoDiv.firstChild);
-                    videoNodes[i] = frag;
-                }
-            }
-            
-            generateVideoSeats(); // Regenerate with new dimensions
-
-            // Night/breakfast seat re-hiding is handled inside generateVideoSeats() itself.
-
-            // Immediately restore player names to avoid 'Empty' flash during resize
-            for (const pid in gameState.players) {
-                const _pp = gameState.players[pid];
-                if (!_pp.seat || typeof _pp.seat !== 'number') continue;
-                const _nameEl = document.getElementById('name-' + _pp.seat);
-                if (_nameEl && _nameEl.textContent === 'Empty') {
-                    _nameEl.textContent = _pp.name || 'Empty';
-                    const _pronEl = document.getElementById('pronouns-' + _pp.seat);
-                    if (_pronEl && _pp.pronouns) _pronEl.textContent = _pp.pronouns;
-                    const _seatEl = document.getElementById('seat-' + _pp.seat);
-                    if (_seatEl) { _seatEl.classList.remove('empty'); _seatEl.classList.add('active'); }
-                }
-            }
-            
-            // RESTORE VIDEO ELEMENTS after regenerating
-            setTimeout(() => {
-                for (let seat in videoNodes) {
-                    const videoDiv = document.getElementById(`video-${seat}`);
-                    if (videoDiv) {
-                        videoDiv.innerHTML = '';
-                        videoDiv.appendChild(videoNodes[seat]);
-                        // Re-trigger autoplay since video element moved to new DOM position
-                        const vid = videoDiv.querySelector('video');
-                        if (vid && vid.paused && vid.srcObject) {
-                            vid.play().catch(() => {});
-                        }
-                    }
-                }
-                console.log('✅ Video elements preserved through resize');
-                // AV buttons are CSS-positioned — no repositioning needed after resize
-                // Re-apply mute/cam-off icons (seat HTML was rebuilt, so icons reset)
-                if (typeof window._refreshAVIcons === 'function') window._refreshAVIcons();
-                // Re-scan LiveKit participants to reattach any video that wasn't preserved
-                const _lkRoomRef = window._lkRoom;
-                if (_lkRoomRef) {
-                    _lkRoomRef.remoteParticipants.forEach(async (participant) => {
-                        const seat = await _lkIdentityToSeat(participant.identity, true);
-                        if (!seat) return;
-                        const container = document.getElementById('video-' + seat);
-                        if (!container || container.querySelector('.lk-video')) return;
-                        participant.trackPublications.forEach((pub) => {
-                            if (pub.kind === LivekitClient.Track.Kind.Video && pub.track && pub.isSubscribed) {
-                                _lkAttachVideo(pub.track, seat, true, 0, false, participant.identity);
-                                console.log('📹 Post-resize reattach:', participant.identity, '→ video-' + seat);
-                            }
-                        });
-                    });
-                    // Also reattach own video if it was lost
-                    const _u = _lkCurrentUser ? _lkCurrentUser() : window.currentUser;
-                    if (_u && _u.seat) {
-                        const _ownDiv = document.getElementById('video-' + _u.seat);
-                        if (_ownDiv && !_ownDiv.querySelector('.lk-video')) {
-                            _lkRoomRef.localParticipant.trackPublications.forEach((pub) => {
-                                if (pub.kind === LivekitClient.Track.Kind.Video && pub.track) {
-                                    _lkAttachVideo(pub.track, _u.seat, true, 0, true);
-                                    console.log('📹 Post-resize reattach own video → video-' + _u.seat);
-                                }
-                            });
-                        }
-                    }
-                }
-                // Re-apply Circle of Truth red glow if still active (host-only)
-                if (window._cotTargetSeat) {
-                    const _cotSeat = document.getElementById('seat-' + window._cotTargetSeat);
-                    if (_cotSeat) {
-                        _cotSeat.style.boxShadow = '0 0 40px 15px rgba(255, 0, 0, 0.85)';
-                        _cotSeat.style.border = '4px solid #ff0000';
-                        _cotSeat.dataset.cotTarget = 'true';
-                    }
-                }
-            }, 10);
-            
-            // Re-setup player controls after resize regenerates seats
-            if (typeof currentUser !== 'undefined' && currentUser.role === 'player' && currentUser.seat) {
-                setTimeout(() => {
-                    if (typeof setupPlayerControls === 'function') {
-                        setupPlayerControls(currentUser.seat);
-                    }
-                    if (typeof showPlayerControls === 'function') {
-                        showPlayerControls();
-                    }
-                }, 100);
-            }
-
-            // Also regenerate room overlay if active
-            const overlay = document.getElementById('room-overlay');
-            if (overlay && overlay.style.display === 'block' && window.currentUser && window.currentUser.room && window.currentUser.room !== 'main') {
-                // Preserve live video nodes before regenerating room seats
-                const roomVideoNodes = {};
-                for (let s = 1; s <= 10; s++) {
-                    const vd = document.getElementById('room-video-' + s);
-                    if (vd && vd.children.length > 0) {
-                        const frag = document.createDocumentFragment();
-                        while (vd.firstChild) frag.appendChild(vd.firstChild);
-                        roomVideoNodes[s] = frag;
-                    }
-                }
-                database.ref('game/roomLimits/' + window.currentUser.room).once('value', (snap) => {
-                    const limit = window.roomLimitFor(window.currentUser.room, snap.val());
-                    generateRoomSeats(window.currentUser.room, limit);
-                    // Restore video nodes after regeneration
-                    setTimeout(() => {
-                        for (const s in roomVideoNodes) {
-                            const vd = document.getElementById('room-video-' + s);
-                            if (vd) {
-                                vd.innerHTML = '';
-                                vd.appendChild(roomVideoNodes[s]);
-                                const vid = vd.querySelector('video');
-                                if (vid && vid.paused && vid.srcObject) vid.play().catch(() => {});
-                            }
-                        }
-                        console.log('✅ Room video nodes preserved through resize');
-                        // Re-attach any tracks that didn't survive
-                        const lkRoom = window._lkRoom;
-                        if (lkRoom) {
-                            lkRoom.remoteParticipants.forEach(async (participant) => {
-                                const seat = await _lkIdentityToSeat(participant.identity, false);
-                                if (!seat) return;
-                                participant.trackPublications.forEach((pub) => {
-                                    if (pub.kind === LivekitClient.Track.Kind.Video && pub.track && pub.isSubscribed) {
-                                        const vd2 = document.getElementById('room-video-' + seat);
-                                        if (!vd2 || vd2.children.length === 0) {
-                                            _lkAttachVideo(pub.track, seat, false, 0);
-                                        }
-                                    }
-                                });
-                            });
-                        }
-                    }, 50);
-                });
-            }
-        }, 50); // Debounce for 250ms
-    });
-});
+// Window resizes and phone rotation are handled by svLayout() in ui.js: seats are
+// moved, never rebuilt, so video, names and votes are untouched in every phase.
 
 // Make rename available globally
 window.renameSelf = renameSelf;
@@ -5455,7 +4983,7 @@ database.ref('game/roleReveal').on('value', (snapshot) => {
     }
     
     // Show role text in place of the phase name
-    const roleColor = reveal.role === 'faithful' ? '#4169E1' : '#DC143C'; // blue or red
+    const roleColor = reveal.role === 'faithful' ? '#9DB4FF' : '#FF6B81'; // light blue or light red
     const roleText = reveal.role === 'faithful' ? 'Faithful' : 'Traitor';
     
     console.log('🎨 Creating role reveal text:', roleText, 'in color:', roleColor);
@@ -5475,22 +5003,11 @@ database.ref('game/roleReveal').on('value', (snapshot) => {
     }
     
     const roleEl = document.createElement('div');
-    roleEl.id = 'role-reveal-text';
+    roleEl.id = 'role-reveal-text'; roleEl.setAttribute('role', 'region'); roleEl.setAttribute('aria-label', 'Role reveal');
     roleEl.textContent = roleText;
-    roleEl.style.cssText = `
-        position: fixed;
-        top: 20px;
-        left: 50%;
-        transform: translateX(-50%);
-        font-size: 8rem;
-        font-weight: bold;
-        color: ${roleColor};
-        text-shadow: 0 0 20px ${roleColor};
-        z-index: 500;
-        opacity: 0;
-        transition: opacity 0.5s;
-        pointer-events: none;
-    `;
+    roleEl.className = 'big-reveal';
+    roleEl.style.color = roleColor;
+    roleEl.style.borderColor = roleColor;
     document.body.appendChild(roleEl);
     console.log('✅ Role reveal element added to page');
     
@@ -5683,10 +5200,8 @@ database.ref('game/triggerRoleReveal').on('value', (snapshot) => {
                 
                 const seatElement = document.getElementById(`seat-${circle.seatNumber}`);
                 if (seatElement) {
-                    seatElement.style.transform = 'translate(-50%, -50%) scale(1.0)';
-                    seatElement.style.transition = 'transform 0.5s ease';
+                    if (!seatElement.dataset.cotActive) seatElement.style.transform = 'translate(-50%, -50%)';
                     
-                    // Also restore name tag size (skip if CoT is hiding it)
                     const seatLabel = seatElement.querySelector('.seat-label');
                     if (seatLabel && !seatElement.dataset.cotActive) {
                         seatLabel.style.transform = 'scale(1.0)';
@@ -5703,6 +5218,7 @@ database.ref('game/triggerRoleReveal').on('value', (snapshot) => {
 });
 
 function showRoleAnimation(role) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; // the role itself is still shown
     const roleText = role.toUpperCase();
     const container = document.createElement('div');
     container.id = 'role-animation-container';
@@ -5899,29 +5415,11 @@ database.ref('game/endGame/winners').on('value', (snapshot) => {
 // Called both from the one-time immediate .once() read and from the persistent
 // .on('value') listener (which re-uses the last-known resize dimensions).
 // Keeping this as a named function means the layout logic is defined once.
-function _doProdSeatLayout(hostX, hostY, hostSize, playerSize, leftSectionWidth, snap) {
+function _doProdSeatLayout(snap) {
     const _isHostOrProd = currentUser.role === 'host' || currentUser.isProdMember
                        || currentUser.role === 'observer';
     const _isPlayerView = !_isHostOrProd;
     const FIXED_LETTERS = ['B', 'C', 'D'];
-    const _bottomMargin  = 24;
-    const _topOfSpace    = hostY + hostSize / 2 + 12;
-    const _availHeight   = window.innerHeight - _bottomMargin - _topOfSpace;
-    const _nProd         = FIXED_LETTERS.length;
-    const _spacing0      = _availHeight / (_nProd + 1);
-    const _vw = window.innerWidth;
-    const _vh = window.innerHeight;
-    const _isProdMobile = _vw <= 600 || (_vh <= 500 && _vw <= 1024);
-    let _size;
-    if (!_isProdMobile && _vw >= 1200) {
-        _size = Math.max(40, Math.min(playerSize, _spacing0 * 0.60, leftSectionWidth - 20));
-    } else if (!_isProdMobile) {
-        _size = Math.min(40, Math.round(playerSize * 0.40), _spacing0 * 0.45);
-        _size = Math.max(24, _size);
-    } else {
-        _size = Math.min(44, Math.round(playerSize * 0.80), _spacing0 * 0.40);
-        _size = Math.max(36, _size);
-    }
 
     const _memberByLetter = {};
     snap.forEach(child => {
@@ -5939,9 +5437,6 @@ function _doProdSeatLayout(hostX, hostY, hostSize, playerSize, leftSectionWidth,
     FIXED_LETTERS.forEach((letter, idx) => {
         const seatId = 'seat-' + letter;
         const member = _memberByLetter[letter] || null;
-        const y = _topOfSpace + _spacing0 * (idx + 1);
-        const x = hostX;
-        const size = _size;
 
         if (_isPlayerView && !member) {
             const _stale = document.getElementById(seatId);
@@ -5978,7 +5473,7 @@ function _doProdSeatLayout(hostX, hostY, hostSize, playerSize, leftSectionWidth,
                     _showSeatSwitchMenu(letter, e.clientX, e.clientY);
                 });
             }
-            document.body.appendChild(seatEl);
+            document.getElementById('seat-area').appendChild(seatEl);
         }
 
         const _nameEl = document.getElementById('name-' + letter);
@@ -6007,17 +5502,14 @@ function _doProdSeatLayout(hostX, hostY, hostSize, playerSize, leftSectionWidth,
         }
 
         seatEl.style.position  = 'fixed';
-        seatEl.style.left      = x + 'px';
-        seatEl.style.top       = y + 'px';
-        seatEl.style.setProperty('width',  size + 'px', 'important');
-        seatEl.style.setProperty('height', size + 'px', 'important');
         seatEl.style.transform = 'translate(-50%, -50%)';
     });
+    window.svLayout();
 
     if (window._avIconsListener) { /* force re-evaluation by existing listener */ }
 }
 
-function _positionProdSeats(hostX, hostY, hostSize, playerSize, leftSectionWidth) {
+function _positionProdSeats() {
     const _isHostOrProd = currentUser.role === 'host' || currentUser.isProdMember
                        || currentUser.role === 'observer';
     const _isPlayerView = !_isHostOrProd; // regular players see occupied seats only
@@ -6029,14 +5521,12 @@ function _positionProdSeats(hostX, hostY, hostSize, playerSize, leftSectionWidth
     // path — causing the players node to fire N callbacks per change after N resizes.
     // Fix: register the persistent listener exactly once and store the latest layout
     // args on window so the callback can re-use them when prod membership changes.
-    window._lastProdSeatArgs = { hostX, hostY, hostSize, playerSize, leftSectionWidth };
     if (!window._prodSeatsListenerRegistered) {
         window._prodSeatsListenerRegistered = true;
         database.ref('players').orderByChild('isProdMember').equalTo(true).on('value', (snap) => {
             // When prod membership changes, re-run the layout using the most recent
             // resize dimensions stored above.
-            const a = window._lastProdSeatArgs || {};
-            _doProdSeatLayout(a.hostX, a.hostY, a.hostSize, a.playerSize, a.leftSectionWidth, snap);
+            _doProdSeatLayout(snap);
         });
         console.log('✅ _positionProdSeats: persistent players listener registered (once)');
     }
@@ -6044,7 +5534,7 @@ function _positionProdSeats(hostX, hostY, hostSize, playerSize, leftSectionWidth
     // All layout logic lives in _doProdSeatLayout (above) — called from both
     // this one-time read AND the persistent .on('value') listener registered above.
     database.ref('players').orderByChild('isProdMember').equalTo(true).once('value', (snap) => {
-        _doProdSeatLayout(hostX, hostY, hostSize, playerSize, leftSectionWidth, snap);
+        _doProdSeatLayout(snap);
     });
 }
 
@@ -6105,10 +5595,11 @@ function _showHostSeatActionMenu(seatNumber, mouseX, mouseY) {
 
         const menu = document.createElement('div');
         menu.id = 'host-seat-action-menu';
+        menu.setAttribute('role', 'region'); menu.setAttribute('aria-label', 'Seat options');
         window._hostSeatActionMenu = menu;
 
-        const px = Math.min(mouseX + 10, window.innerWidth  - 200);
-        const py = Math.min(mouseY - 10,  window.innerHeight - 130);
+        const px = Math.max(8, Math.min(mouseX + 10, window.innerWidth  - 200));
+        const py = Math.max(8, Math.min(mouseY - 10,  window.innerHeight - 150));
 
         menu.style.cssText = 'position:fixed;background:rgba(20,20,30,0.97);border:1px solid rgba(255,215,0,0.5);border-radius:8px;padding:10px 14px;z-index:9999;display:flex;flex-direction:column;gap:8px;min-width:175px;box-shadow:0 4px 20px rgba(0,0,0,0.7);left:' + px + 'px;top:' + py + 'px;';
 
@@ -6117,16 +5608,16 @@ function _showHostSeatActionMenu(seatNumber, mouseX, mouseY) {
         header.textContent = 'Seat ' + seatNumber + ' — ' + seatName;
         menu.appendChild(header);
 
-        const actionLabel = ctx.mode === 'vote' ? '\uD83D\uDCCB Assign Vote'
-                          : ctx.mode === 'reveal' ? '\uD83D\uDC41 Reveal Vote'
-                          : '\uD83C\uDFAD Reveal Role';
+        const actionLabel = ctx.mode === 'vote' ? 'Assign Vote'
+                          : ctx.mode === 'reveal' ? 'Reveal Vote'
+                          : 'Reveal Role';
         const actionColor = ctx.mode === 'vote'   ? 'linear-gradient(135deg,#1a3a5c,#2a6090)'
                           : ctx.mode === 'reveal' ? 'linear-gradient(135deg,#1a4a1a,#2d7a2d)'
                           :                         'linear-gradient(135deg,#4a1a4a,#7a2d7a)';
 
         const actionBtn = document.createElement('button');
         actionBtn.textContent = actionLabel;
-        actionBtn.style.cssText = 'background:' + actionColor + ';color:white;border:none;padding:9px 12px;border-radius:5px;cursor:pointer;font-size:13px;text-align:left;';
+        actionBtn.style.cssText = 'background:' + actionColor + ';color:white;border:none;padding:12px;border-radius:5px;cursor:pointer;font-size:14px;text-align:left;';
         actionBtn.onclick = () => {
             _dismissHostActionMenu();
             if      (ctx.mode === 'vote')   _hostAssignVote(seatNumber, seatName, ctx.voteKey);
@@ -6137,7 +5628,7 @@ function _showHostSeatActionMenu(seatNumber, mouseX, mouseY) {
 
         const cancelBtn = document.createElement('button');
         cancelBtn.textContent = 'Cancel';
-        cancelBtn.style.cssText = 'background:rgba(255,255,255,0.08);color:#bbb;border:none;padding:7px 12px;border-radius:5px;cursor:pointer;font-size:12px;';
+        cancelBtn.style.cssText = 'background:rgba(255,255,255,0.08);color:#bbb;border:none;padding:11px 12px;border-radius:5px;cursor:pointer;font-size:13px;';
         cancelBtn.onclick = _dismissHostActionMenu;
         menu.appendChild(cancelBtn);
 
@@ -6161,7 +5652,7 @@ function _hostAssignVote(voterSeat, voterName, voteKey) {
     database.ref('players').once('value', (pSnap) => {
         const players = pSnap.val() || {};
         const voterEntry = Object.entries(players).find(([k,v]) => v.seat === voterSeat);
-        if (!voterEntry) { alert('Could not find player in seat ' + voterSeat); return; }
+        if (!voterEntry) { svSay('Could not find player in seat ' + voterSeat); return; }
         const [voterId] = voterEntry;
         const candidates = Object.values(players).filter(p => p.seat && !p.isHost && p.id !== voterId && p.name).sort((a,b) => a.seat - b.seat);
 
@@ -6170,10 +5661,10 @@ function _hostAssignVote(voterSeat, voterName, voteKey) {
         const modal = document.createElement('div');
         modal.id = 'host-assign-vote-modal';
         modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:10000;display:flex;align-items:center;justify-content:center;';
-        modal.innerHTML = '<div style="background:#1a1a2e;border:1px solid rgba(102,126,234,0.5);border-radius:12px;padding:28px 32px;max-width:500px;width:90%;text-align:center;"><h3 style="color:#667eea;margin:0 0 6px;">Assign Vote for <span id="hav-voter-name"></span></h3><p style="color:#bbb;margin:0 0 18px;font-size:0.9rem;">Select who Seat <span id="hav-voter-seat"></span> is voting for:</p><div id="host-assign-vote-pills" style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:18px;"></div><p id="host-assign-vote-display" style="color:#4CAF50;font-weight:bold;min-height:1.4em;margin-bottom:14px;"></p><div style="display:flex;gap:10px;justify-content:center;"><button id="host-assign-vote-confirm" style="padding:10px 24px;background:#667eea;border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;" disabled>Assign</button><button id="host-assign-vote-cancel" style="padding:10px 24px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;">Cancel</button></div></div>';
+        modal.innerHTML = '<div style="background:#1a1a2e;border:1px solid rgba(102,126,234,0.5);border-radius:12px;padding:28px 32px;max-width:500px;width:90%;text-align:center;"><h3 style="color:#667eea;margin:0 0 6px;">Assign Vote for <span id="hav-voter-name"></span></h3><p style="color:#bbb;margin:0 0 18px;font-size:0.9rem;">Select who Seat <span id="hav-voter-seat"></span> is voting for:</p><div id="host-assign-vote-pills" style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:18px;"></div><p id="host-assign-vote-display" style="color:#4CAF50;font-weight:bold;min-height:1.4em;margin-bottom:14px;"></p><div style="display:flex;gap:10px;justify-content:center;"><button id="host-assign-vote-cancel" style="padding:10px 24px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;">Cancel</button><button id="host-assign-vote-confirm" style="padding:10px 24px;background:#667eea;border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;" disabled>Assign</button></div></div>';
+        document.body.appendChild(modal);
         document.getElementById('hav-voter-name').textContent = voterName;
         document.getElementById('hav-voter-seat').textContent = voterSeat;
-        document.body.appendChild(modal);
 
         const pillsEl   = document.getElementById('host-assign-vote-pills');
         const displayEl = document.getElementById('host-assign-vote-display');
@@ -6203,7 +5694,7 @@ function _hostAssignSmokeVote(voterSeat, voterName) {
     database.ref('players').once('value', (pSnap) => {
         const players = pSnap.val() || {};
         const voterEntry = Object.entries(players).find(([k,v]) => v.seat === voterSeat);
-        if (!voterEntry) { alert('Could not find player in seat ' + voterSeat); return; }
+        if (!voterEntry) { svSay('Could not find player in seat ' + voterSeat); return; }
         const [voterId] = voterEntry;
 
         const existing = document.getElementById('host-assign-vote-modal');
@@ -6273,7 +5764,7 @@ function _hostRevealVote(seatNumber, seatName, voteKey) {
     database.ref('players').once('value', (pSnap) => {
         const players = pSnap.val() || {};
         const entry = Object.entries(players).find(([k,v]) => v.seat === seatNumber);
-        if (!entry) { alert('Could not find player in seat ' + seatNumber); return; }
+        if (!entry) { svSay('Could not find player in seat ' + seatNumber); return; }
         const [playerId] = entry;
 
         const existing = document.getElementById('host-reveal-vote-modal');
@@ -6320,7 +5811,7 @@ function _hostTriggerReveal(playerId, voteKey) {
         database.ref('game/endGame/' + voteKey).once('value', (snap) => {
             const data = snap.val() || {};
             const votedSeat = (data.votes || {})[playerId];
-            if (!votedSeat) { alert('No vote found for this player in ' + voteKey); return; }
+            if (!votedSeat) { svSay('No vote found for this player in ' + voteKey); return; }
             database.ref('players').once('value', (pSnap) => {
                 const players      = pSnap.val() || {};
                 const voterPlayer  = players[playerId];
@@ -6344,7 +5835,7 @@ function _hostDoRevealWrite(playerId, votePath, revealPath, alreadyRevealedPath)
     database.ref(votePath).once('value', (votesSnap) => {
         const allVotes = votesSnap.val() || {};
         const votedSeat = allVotes[playerId];
-        if (!votedSeat) { alert('No vote found for this player.'); return; }
+        if (!votedSeat) { svSay('No vote found for this player.'); return; }
         database.ref('players').once('value', (pSnap) => {
             const players      = pSnap.val() || {};
             const voterPlayer  = players[playerId];
@@ -6368,7 +5859,7 @@ function _hostRevealRole(seatNumber, seatName, roleType) {
     database.ref('players').once('value', (pSnap) => {
         const players = pSnap.val() || {};
         const entry = Object.entries(players).find(([k,v]) => v.seat === seatNumber);
-        if (!entry) { alert('Could not find player in seat ' + seatNumber); return; }
+        if (!entry) { svSay('Could not find player in seat ' + seatNumber); return; }
         const [playerId] = entry;
 
         const existing = document.getElementById('host-reveal-role-modal');
@@ -6390,7 +5881,7 @@ function _hostRevealRole(seatNumber, seatName, roleType) {
                     const cotData = cotSnap.val();
                     database.ref('players/' + playerId + '/role').once('value', (roleSnap) => {
                         const playerRole = roleSnap.val();
-                        if (!playerRole) { alert('No role assigned to this player.'); return; }
+                        if (!playerRole) { svSay('No role assigned to this player.'); return; }
                         // Write the roleReveal signal — picked up by all clients
                         database.ref('game/roleReveal').set({
                             role: playerRole,
@@ -6441,7 +5932,7 @@ function _showSeatSwitchMenu(targetSeat, mouseX, mouseY) {
     ].join(';');
 
     menu.innerHTML = '<div id="seat-menu-label" style="color:#FFD700;font-size:12px;font-weight:bold;margin-bottom:4px"></div>' +
-        '<button id="seat-switch-btn" style="background:linear-gradient(135deg,#1a4a1a,#2d7a2d);color:white;border:none;padding:8px 12px;border-radius:5px;cursor:pointer;font-size:13px;">🔄 Switch Seats</button>' +
+        '<button id="seat-switch-btn" style="background:linear-gradient(135deg,#1a4a1a,#2d7a2d);color:white;border:none;padding:8px 12px;border-radius:5px;cursor:pointer;font-size:13px;">Switch Seats</button>' +
         '<button id="seat-switch-cancel" style="background:rgba(255,255,255,0.1);color:#bbb;border:none;padding:6px 12px;border-radius:5px;cursor:pointer;font-size:12px;">Cancel</button>';
 
     document.body.appendChild(menu);
@@ -6509,11 +6000,11 @@ function _setupSeatSwitchListener() {
         overlay.id = 'seat-switch-confirm';
         overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:9999;';
         overlay.innerHTML = '<div style="background:rgba(20,20,30,0.98);border:1px solid rgba(255,215,0,0.5);border-radius:12px;padding:28px 32px;text-align:center;max-width:340px;color:white;">' +
-            '<h3 style="color:#FFD700;margin-bottom:12px;">🔄 Seat Switch Request</h3>' +
+            '<h3 style="color:#FFD700;margin-bottom:12px;">Seat Switch Request</h3>' +
             '<p style="color:#bbb;margin-bottom:20px;line-height:1.5;"><strong id="ss-from-name" style="color:white;"></strong> (Seat <span id="ss-from-seat"></span>) wants to switch seats with you.</p>' +
             '<div style="display:flex;gap:12px;justify-content:center;">' +
-            '<button id="switch-yes" style="background:linear-gradient(135deg,#1a5c1a,#2d8a2d);color:white;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-size:14px;font-weight:bold;">✅ Yes, Switch</button>' +
-            '<button id="switch-no" style="background:rgba(255,255,255,0.15);color:white;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-size:14px;">❌ No Thanks</button>' +
+            '<button id="switch-yes" style="background:linear-gradient(135deg,#1a5c1a,#2d8a2d);color:white;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-size:14px;font-weight:bold;">Yes, Switch</button>' +
+            '<button id="switch-no" style="background:rgba(255,255,255,0.15);color:white;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-size:14px;">No Thanks</button>' +
             '</div></div>';
         document.getElementById('ss-from-name').textContent = req.fromName;
         document.getElementById('ss-from-seat').textContent = req.from;
@@ -6687,7 +6178,7 @@ const LIVEKIT_WS_URL    = 'wss://subversion-the-traitors-h0coqxjc.livekit.cloud'
 // Returns appropriate name font size based on screen width.
 // Used for inline style assignments that would override CSS media queries.
 function _nameFontSize() {
-    return window.innerWidth <= 600 ? '0.5rem' : '1.2rem';
+    return ''; // sized by the stylesheet to fit the seat
 }
 
 // ── State ─────────────────────────────────────────────────────
@@ -6705,6 +6196,13 @@ function _lkCurrentUser() {
 
 // Map a LiveKit participant identity to their seat number
 // Identity is the player's display name; we look it up in Firebase
+// Which player a video belongs to: by id, or by name for older connections
+function _lkPlayerFor(identity) {
+    const parts = identity.split('~');
+    const all = (typeof gameState !== 'undefined' && gameState && gameState.players) || {};
+    if (parts[2]) return all[parts[2]] || Object.values(all).find((p) => p && p.id === parts[2]) || null;
+    return Object.values(all).find((p) => p && p.name === parts[0] && p.seat) || null;
+}
 async function _lkIdentityToSeat(identity, isMainRoom, attempt) {
     attempt = attempt || 0;
 
@@ -6720,6 +6218,16 @@ async function _lkIdentityToSeat(identity, isMainRoom, attempt) {
         if (_baseName === _sw.identityB || _baseName === _sw.nameB) return _sw.seatA;
     }
 
+
+    const _pid = identity.split('~')[2];
+    if (_pid) {
+        const _p = _lkPlayerFor(identity);
+        const _s = _p && (isMainRoom ? _p.seat : _p.roomSeat);
+        if (_s) return _s;
+        if (attempt >= 6) return null;
+        await new Promise((r) => setTimeout(r, 300)); // not seated yet
+        return _lkIdentityToSeat(identity, isMainRoom, attempt + 1);
+    }
 
     if (gameState && gameState.players) {
         let cachedSeat = null;
@@ -6886,6 +6394,37 @@ function _hideDisconnectIcon(seatNumber) {
     if (icon) { icon.remove(); console.log('🔌 Disconnect icon removed for seat', seatNumber); }
 }
 
+// Safety net: a seat can be redrawn while a camera is connecting, which wipes the picture.
+// Every few seconds, put back any camera that is on but not showing, and clear
+// "disconnected" marks from people who are back.
+const _lkMissing = {};
+setInterval(async () => {
+    const room = window._lkRoom;
+    if (!room || room.state !== 'connected' || !window._lkGameRoom || window._activeDisplaySwap) return;
+    const isMainRoom = window._lkGameRoom === 'main';
+    const me = _lkCurrentUser();
+    for (const p of [room.localParticipant, ...room.remoteParticipants.values()]) {
+        const local = p === room.localParticipant;
+        let seat;
+        if (local) {
+            seat = me && (isMainRoom ? me.seat : me.roomSeat);
+        } else {
+            const rec = _lkPlayerFor(p.identity);
+            seat = rec && (isMainRoom ? rec.seat : rec.roomSeat);
+        }
+        if (!seat) continue;
+        if (isMainRoom && window._lkDisconnectedSeats.has(seat)) _hideDisconnectIcon(seat);
+        const box = document.getElementById((isMainRoom ? 'video-' : 'room-video-') + seat);
+        const pub = [...p.trackPublications.values()].find((t) => t.kind === LivekitClient.Track.Kind.Video);
+        const id = p.identity;
+        if (!box || !pub || !pub.track || pub.isMuted || box.querySelector('.lk-video')) { delete _lkMissing[id]; continue; }
+        _lkMissing[id] = (_lkMissing[id] || 0) + 1;
+        if (_lkMissing[id] < 2) continue; // give the normal path time first
+        delete _lkMissing[id];
+        _lkAttachVideo(pub.track, seat, isMainRoom, 0, local, id);
+    }
+}, 1500);
+
 // Detach all video from a seat
 function _lkDetachSeat(seatNumber, isMainRoom) {
     const divId = isMainRoom ? `video-${seatNumber}` : `room-video-${seatNumber}`;
@@ -6941,7 +6480,9 @@ async function _lkRunJoins() {
         catch (e) { console.warn('📹 Join attempt failed, will retry:', e && e.message || e); }
         if (window._lkWanted !== target) continue;  // a newer request came in meanwhile
         if (_lkIsIn(target)) return;
-        if (++tries >= 8) { console.error('❌ LiveKit: could not join', target, 'after', tries, 'tries'); return; }
+        if (++tries >= 8) { console.error('❌ LiveKit: could not join', target, 'after', tries, 'tries');
+            svSay('Your video could not connect.', { button: 'Rejoin Video', stay: true, onClick: () => window.joinLiveKitRoom(target) });
+            return; }
         await new Promise((r) => setTimeout(r, Math.min(500 * tries, 3000)));
     }
     // Told to leave while a join was finishing
@@ -6954,6 +6495,13 @@ async function _lkJoinNow(gameRoom) {
     if (!user || !user.name || ['New Host', 'New Player'].includes(user.name)) {
         console.log('📹 Waiting for real name before joining LiveKit:', user && user.name);
         return; // Watcher will re-fire when name updates
+    }
+
+    // A host page starts out as 'host' until it knows its own seat. Joining before that
+    // means joining twice, and everyone sees them as disconnected in between.
+    if (user.role === 'host' && user.id === 'host' && String(user.seat) !== 'A') {
+        console.log('📹 Waiting for the host seat before joining');
+        return; // the join loop tries again shortly
     }
 
     // Don't rejoin if already in the same room and connected
@@ -6970,7 +6518,9 @@ async function _lkJoinNow(gameRoom) {
     }
 
     // Build identity first so we can start token fetch immediately
-    const _lkIdentity = user.name + '~' + (window._lkTabSuffix || 'x');
+    const _idForVideo = user.id || '';
+    // The player's own id goes along, so two people with the same name never get mixed up
+    const _lkIdentity = user.name + '~' + (window._lkTabSuffix || 'x') + '~' + _idForVideo;
     console.log('📹 Joining LiveKit room:', gameRoom, '| identity:', _lkIdentity);
 
     // Snapshot mute state from the LIVE room BEFORE disconnect.
@@ -7298,7 +6848,8 @@ async function _lkJoinNow(gameRoom) {
             if (gameState && gameState.players) {
                 for (const pid in gameState.players) {
                     const p = gameState.players[pid];
-                    if (p.name !== _baseName) continue;
+                    const _own = participant.identity.split('~')[2];
+                    if (_own ? (pid !== _own && p.id !== _own) : p.name !== _baseName) continue;
                     seat = isMainRoom ? p.seat : p.roomSeat;
                     _playerData = p;
                     if (seat) break;
@@ -7340,6 +6891,10 @@ async function _lkJoinNow(gameRoom) {
                                 console.log('📹 Skip disconnect icon —', _disconnBaseName, 'in breakout');
                                 _hideDisconnectIcon(_disconnSeat);
                             } else if (showIfNot) {
+                                // Already back in the meantime: no icon, and bring their video back
+                                const _r = window._lkRoom;
+                                const _me = participant.identity;
+                                if (_r && (_r.localParticipant.identity === _me || _r.remoteParticipants.has(_me))) return;
                                 _showDisconnectIcon(_disconnSeat, isMainRoom);
                             }
                         });
@@ -7379,7 +6934,8 @@ async function _lkJoinNow(gameRoom) {
             if (gameState && gameState.players) {
                 for (const pid in gameState.players) {
                     const p = gameState.players[pid];
-                    if (p.name !== _baseName) continue;
+                    const _own = participant.identity.split('~')[2];
+                    if (_own ? (pid !== _own && p.id !== _own) : p.name !== _baseName) continue;
                     seat = isMainRoom ? p.seat : p.roomSeat;
                     if (seat) break;
                 }
@@ -7411,15 +6967,19 @@ async function _lkJoinNow(gameRoom) {
         });
 
         // ── Disconnected (network drop, etc.) ─────────────────
-        room.on(LivekitClient.RoomEvent.Disconnected, () => {
+        room.on(LivekitClient.RoomEvent.Disconnected, (reason) => {
             console.log('📹 LiveKit room disconnected');
             if (window._lkRoom && window._lkRoom !== room) return; // an older connection closing late
             window._lkRoom = null;
             window._lkGameRoom = null;
             window._lkConnecting = false;
-            // Note: LiveKit has its own built-in reconnect for transient drops.
-            // We do NOT auto-rejoin here — that caused infinite reconnect loops
-            // when two tabs had the same identity and kept kicking each other.
+            // Dropped without being asked to leave: come back by itself. Not when the same
+            // person joined from another tab, or the two would keep pushing each other out.
+            const _why = LivekitClient.DisconnectReason || {};
+            if (window._lkWanted === gameRoom && reason !== _why.CLIENT_INITIATED &&
+                reason !== _why.DUPLICATE_IDENTITY && reason !== _why.PARTICIPANT_REMOVED) {
+                setTimeout(() => { if (window._lkWanted === gameRoom) window.joinLiveKitRoom(gameRoom); }, 1500);
+            }
         });
 
         // 3. Connect to LiveKit
@@ -8491,7 +8051,7 @@ function revealSmokeVote() {
             const p = child.val();
             if (p.seat && !p.isHost) seated.push({ id: child.key, name: p.name, seat: p.seat });
         });
-        if (!seated.length) { alert('No players found'); return; }
+        if (!seated.length) { svSay('No players found'); return; }
 
         document.getElementById('smoke-revealer-picker')?.remove();
         const ov = document.createElement('div');
@@ -8510,7 +8070,7 @@ function revealSmokeVote() {
                     `).join('')}
                 </div>
                 <button onclick="document.getElementById('smoke-revealer-picker').remove();"
-                    style="padding:8px 20px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:6px;color:#aaa;cursor:pointer;">Cancel</button>
+                    style="padding:8px 20px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:6px;color:#C4C4C8;cursor:pointer;">Cancel</button>
             </div>`;
         document.body.appendChild(ov);
     });
@@ -8581,7 +8141,7 @@ database.ref('game/endGame/smokeVote').on('value', (snap) => {
     if (localStorage.getItem('viewerModeEnabled') === 'true' && !data.revealActive) {
         t.textContent = 'Smoke vote in progress...';
     } else if (!data.revealActive) {
-        t.innerHTML = `<span style="color:#4169E1">End: ${e}</span> &nbsp;|&nbsp; <span style="color:#DC143C">Banish: ${b}</span> &nbsp;|&nbsp; Locked: ${tot}`;
+        t.innerHTML = `<span style="color:#9DB4FF">End: ${e}</span> &nbsp;|&nbsp; <span style="color:#FF6B81">Banish: ${b}</span> &nbsp;|&nbsp; Locked: ${tot}`;
     }
 
     if (currentUser.role === 'host' && tot > 0 && !data.revealActive) {
@@ -8608,15 +8168,7 @@ database.ref('game/endGame/smokeReveal').on('value', (snap) => {
     const el = document.createElement('div');
     el.id = 'endgame-smoke-reveal-text';
     el.textContent = reveal.label || '';
-    el.style.cssText = [
-        'position:fixed', 'top:100px', 'left:50%', 'transform:translateX(-50%)',
-        'font-size:5rem', 'font-weight:900',
-        `color:${color}`, `text-shadow:0 0 40px ${color},0 0 80px ${color}`,
-        'background:rgba(0,0,0,0.55)', 'padding:10px 36px', 'border-radius:14px',
-        `border:2px solid ${color}88`, 'z-index:9500', 'opacity:0',
-        'transition:opacity 0.5s', 'pointer-events:none', 'text-align:center',
-        'white-space:nowrap', 'letter-spacing:0.06em', 'text-transform:uppercase',
-    ].join(';');
+    el.className = 'big-reveal'; el.style.color = color; el.style.borderColor = color;
     document.body.appendChild(el);
 
     setTimeout(() => { el.style.opacity = '1'; }, 10);
@@ -8732,7 +8284,7 @@ function _beginBanishRevealPicker(voteKey) {
             if (!data) return;
             const locked   = data.locked || {};
             const voterIds = Object.keys(locked).filter((k) => locked[k]);
-            if (!voterIds.length) { alert('No locked votes'); return; }
+            if (!voterIds.length) { svSay('No locked votes'); return; }
 
             database.ref('players').once('value', (pSnap) => {
                 const voters = [];
@@ -8760,7 +8312,7 @@ function _beginBanishRevealPicker(voteKey) {
                             `).join('')}
                         </div>
                         <button onclick="document.getElementById('banish-revealer-picker').remove();"
-                            style="padding:8px 20px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:6px;color:#aaa;cursor:pointer;">Cancel</button>
+                            style="padding:8px 20px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:6px;color:#C4C4C8;cursor:pointer;">Cancel</button>
                     </div>`;
                 document.body.appendChild(ov);
             });
@@ -8853,7 +8405,7 @@ function listenEndGameBanishTally(voteKey, elId) {
                 .map(([s, c]) => `
                     <div style="display:flex;justify-content:space-between;padding:3px 0;">
                         <span>${s2n[s] || 'Seat ' + s}</span>
-                        <span style="color:#DC143C;font-weight:bold;">${c} vote${c !== 1 ? 's' : ''}</span>
+                        <span style="color:#FF6B81;font-weight:bold;">${c} vote${c !== 1 ? 's' : ''}</span>
                     </div>`)
                 .join('');
 
@@ -8931,15 +8483,7 @@ if (currentUser && currentUser.role === 'player') {
         const el = document.createElement('div');
         el.id = 'endgame-banish-reveal-text';
         el.textContent = (data.votedFor || '').toUpperCase();
-        el.style.cssText = [
-            'position:fixed', 'top:100px', 'left:50%', 'transform:translateX(-50%)',
-            'font-size:5rem', 'font-weight:900', 'color:white',
-            'text-shadow:0 0 40px rgba(255,255,255,0.4)',
-            'background:rgba(0,0,0,0.55)', 'padding:10px 36px', 'border-radius:14px',
-            'border:2px solid rgba(255,255,255,0.35)', 'z-index:9500', 'opacity:0',
-            'transition:opacity 0.5s', 'pointer-events:none', 'text-align:center',
-            'white-space:nowrap', 'letter-spacing:0.06em', 'text-transform:uppercase',
-        ].join(';');
+        el.className = 'big-reveal';
         document.body.appendChild(el);
         setTimeout(() => { el.style.opacity = '1'; }, 10);
         setTimeout(() => { el.style.opacity = '0'; }, 3000);
@@ -9024,7 +8568,7 @@ function startFinalRoleReveal() {
             const p = child.val();
             if (p.seat && !p.isHost) players.push({ id: child.key, name: p.name, seat: p.seat });
         });
-        if (!players.length) { alert('No players'); return; }
+        if (!players.length) { svSay('No players'); return; }
 
         players.sort((a, b) => a.seat - b.seat);
         window._endGameRoles  = {};
@@ -9049,30 +8593,31 @@ function startFinalRoleReveal() {
         const orderItems = players.map((p, i) => `
             <div class="reveal-order-item" data-player-id="${p.id}" draggable="true"
                 style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.15);border-radius:8px;cursor:grab;user-select:none;transition:background 0.15s;">
-                <span style="color:#888;font-size:0.85rem;min-width:20px;text-align:right;">${i + 1}.</span>
+                <span style="color:#C4C4C8;font-size:0.85rem;min-width:20px;text-align:right;">${i + 1}.</span>
                 <span style="color:#FFD700;font-size:0.9rem;">⠿</span>
-                <span style="color:white;font-weight:bold;">${p.name}</span>
+                <span style="color:white;font-weight:bold;flex:1;text-align:left;">${p.name}</span>
+                <button type="button" class="order-move" onclick="moveRevealOrder(this,-1)" aria-label="Move ${p.name} up">&#9650;</button>
+                <button type="button" class="order-move" onclick="moveRevealOrder(this,1)" aria-label="Move ${p.name} down">&#9660;</button>
             </div>`).join('');
 
         ov.innerHTML = `
             <div style="background:#1a1a2e;border:1px solid rgba(255,255,255,0.2);border-radius:12px;padding:28px 32px;max-width:560px;width:95%;max-height:90vh;overflow-y:auto;">
                 <h3 style="color:#FFD700;margin:0 0 6px;text-align:center;font-size:1.4rem;">Final Role Reveal</h3>
-                <p style="color:#888;text-align:center;margin:0 0 20px;font-size:0.85rem;">Assign roles, then drag to set the reveal order.</p>
+                <p style="color:#C4C4C8;text-align:center;margin:0 0 12px;font-size:0.9rem;">Set each role, then choose who reveals first. Drag the names, or use the arrows.<span class="phone-only"> The reveal order is below the roles.</span></p>
+                <button type="button" class="control-button" style="display:block;margin:0 auto 14px;" onclick="setAllFaithful()">Set Everyone to Faithful</button>
                 <div style="display:flex;gap:16px;flex-wrap:wrap;">
                     <div style="flex:1;min-width:220px;">
-                        <p style="color:#aaa;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.06em;margin:0 0 8px;">Assign Roles</p>
+                        <p style="color:#C4C4C8;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.06em;margin:0 0 8px;">Assign Roles</p>
                         <div style="display:flex;flex-direction:column;gap:6px;">${roleRows}</div>
                     </div>
                     <div style="flex:1;min-width:160px;">
-                        <p style="color:#aaa;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.06em;margin:0 0 8px;">Reveal Order <span style="color:#555;font-size:0.75rem;">(drag to reorder)</span></p>
+                        <p style="color:#C4C4C8;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.06em;margin:0 0 8px;">Reveal Order</p>
                         <div id="reveal-order-list" style="display:flex;flex-direction:column;gap:6px;">${orderItems}</div>
                     </div>
                 </div>
-                <div style="display:flex;gap:10px;margin-top:20px;">
-                    <button onclick="confirmFinalRoleReveal()"
-                        style="flex:1;padding:11px;background:linear-gradient(135deg,#4169E1,#DC143C);border:none;border-radius:6px;color:white;font-weight:bold;cursor:pointer;font-size:1rem;">Confirm &amp; Begin Reveals</button>
-                    <button onclick="document.getElementById('role-assign-picker').remove();"
-                        style="padding:11px 16px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:6px;color:#aaa;cursor:pointer;">Cancel</button>
+                <div class="window-bar">
+                    <button onclick="document.getElementById('role-assign-picker').remove();" class="control-button" data-cancel>Cancel</button>
+                    <button onclick="confirmFinalRoleReveal()" class="control-button primary">Confirm &amp; Begin Reveals</button>
                 </div>
             </div>`;
         document.body.appendChild(ov);
@@ -9116,6 +8661,15 @@ function startFinalRoleReveal() {
     });
 }
 
+function moveRevealOrder(btn, step) {
+    const item = btn.closest('.reveal-order-item');
+    const other = step < 0 ? item.previousElementSibling : item.nextElementSibling;
+    if (!other) return;
+    if (step < 0) other.before(item); else other.after(item);
+    _updateRevealOrderNumbers();
+    btn.focus();
+}
+
 function _updateRevealOrderNumbers() {
     const list = document.getElementById('reveal-order-list');
     if (!list) return;
@@ -9128,6 +8682,11 @@ function _updateRevealOrderNumbers() {
         const orderedIds = [...items].map((item) => item.dataset.playerId);
         window._revealOrder.sort((a, b) => orderedIds.indexOf(a.id) - orderedIds.indexOf(b.id));
     }
+}
+
+// Shortcut: everyone Faithful, then only the Traitors need marking
+function setAllFaithful() {
+    document.querySelectorAll('#role-assign-picker button[onclick*="\'faithful\'"]').forEach((b) => b.click());
 }
 
 function setEndGameRole(pid, role, btn) {
@@ -9144,13 +8703,13 @@ function setEndGameRole(pid, role, btn) {
 
 function confirmFinalRoleReveal() {
     const roles = window._endGameRoles || {};
-    if (!Object.keys(roles).length) { alert('Assign roles first'); return; }
+    if (!Object.keys(roles).length) { svSay('Assign roles first'); return; }
 
     const list        = document.getElementById('reveal-order-list');
     const revealQueue = list
         ? [...list.querySelectorAll('.reveal-order-item')].map((item) => item.dataset.playerId)
         : (window._revealOrder || []).map((p) => p.id);
-    if (!revealQueue.length) { alert('No players in reveal order'); return; }
+    if (!revealQueue.length) { svSay('No players in reveal order'); return; }
 
     document.getElementById('role-assign-picker')?.remove();
     database.ref('game/endGame/finalReveal').set({
@@ -9200,22 +8759,16 @@ database.ref('game/endGame/roleReveal').on('value', (snap) => {
     const r = snap.val();
     if (!r || Date.now() - r.timestamp > 15000) return;
 
-    const rc = r.role === 'faithful' ? '#4169E1' : '#DC143C';
+    const rc = r.role === 'faithful' ? '#9DB4FF' : '#FF6B81';
     const rt = r.role === 'faithful' ? 'FAITHFUL' : 'TRAITOR';
 
     document.getElementById('endgame-role-reveal-text')?.remove();
     const el = document.createElement('div');
-    el.id = 'endgame-role-reveal-text';
+    el.id = 'endgame-role-reveal-text'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Role reveal');
     el.innerHTML = `
-        <div style="color:white;font-size:2.5rem;margin-bottom:10px;">${r.playerName || ''} is a...</div>
-        <div style="color:${rc};font-size:6rem;font-weight:900;letter-spacing:0.06em;">${rt}</div>`;
-    el.style.cssText = [
-        'position:fixed', 'top:100px', 'left:50%', 'transform:translateX(-50%)',
-        'font-weight:bold', 'text-align:center', `text-shadow:0 0 20px ${rc}`,
-        'background:rgba(0,0,0,0.55)', 'padding:20px 40px', 'border-radius:14px',
-        `border:2px solid ${rc}88`, 'z-index:9500', 'opacity:0',
-        'transition:opacity 0.5s', 'pointer-events:none',
-    ].join(';');
+        <div class="big-who">${r.playerName || ''} is a...</div>
+        <div style="color:${rc};">${rt}</div>`;
+    el.className = 'big-reveal'; el.style.borderColor = rc;
     document.body.appendChild(el);
     setTimeout(() => { el.style.opacity = '1'; }, 10);
     setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 500); }, 8000);
@@ -9244,7 +8797,7 @@ function showDisplayWinnersButton() {
                     const p = child.val();
                     if (p.seat && !p.isHost && p.endGameRole) rr[child.key] = p.endGameRole;
                 });
-                if (!Object.keys(rr).length) { alert('No roles assigned'); return; }
+                if (!Object.keys(rr).length) { svSay('No roles assigned'); return; }
                 _displayWinners(rr);
             });
             return;
@@ -9256,7 +8809,7 @@ function showDisplayWinnersButton() {
 function _displayWinners(roles) {
     const ht        = Object.values(roles).some((r) => r === 'traitor');
     const wt        = ht ? 'traitor'      : 'faithful';
-    const tc        = ht ? '#DC143C'      : '#4169E1';
+    const tc        = ht ? '#FF6B81'      : '#9DB4FF';
     const teamLabel = ht ? 'TRAITORS WIN' : 'FAITHFUL WIN';
 
     database.ref('players').once('value', (pSnap) => {
@@ -9293,7 +8846,7 @@ window.addEventListener('load', () => {
                 return;
             }
             const choice = voteData || null;
-            const color  = choice === 'end' ? '#4169E1' : '#DC143C';
+            const color  = choice === 'end' ? '#9DB4FF' : '#FF6B81';
             database.ref('game/endGame/smokeReveal').set({
                 playerId:      currentUser.id,
                 playerSeat:    currentUser.seat,
@@ -9361,7 +8914,7 @@ database.ref('game/endGame/winners').on('value', (snap) => {
             phaseEl.style.fontWeight   = '';
             phaseEl.style.textShadow   = '';
         }
-        if (namesEl) { namesEl.style.display = 'none'; namesEl.innerHTML = ''; }
+        if (namesEl) { namesEl.style.display = 'none'; namesEl.textContent = ''; }
         return;
     }
 
@@ -9373,18 +8926,25 @@ database.ref('game/endGame/winners').on('value', (snap) => {
         phaseEl.style.textShadow   = `0 0 20px ${tc}88`;
     }
     if (namesEl) {
-        namesEl.innerHTML          = d.winnerText || '';
-        namesEl.style.color        = tc;
-        namesEl.style.textShadow   = `0 0 30px ${tc}88, 0 0 60px ${tc}44`;
+        const _long = (d.winnerText || '').length;
+        namesEl.textContent        = d.winnerText || '';
+        namesEl.dataset.long       = _long > 160 ? 'very' : _long > 60 ? 'yes' : '';
+        namesEl.style.borderColor  = tc;
         namesEl.style.display      = 'block';
+        window.svLayoutSoon();
     }
 });
 
 // Phase title listener
-// Clear the HTML default immediately so it never flashes 'Waiting to Start'
+// Before the host starts, everyone sees that they are in the right place
 (function() {
     const _pn = document.getElementById('phase-name');
     if (_pn && _pn.textContent === 'Waiting to Start') _pn.textContent = '';
+    database.ref('game/phase').on('value', (s) => {
+        const idle = !s.val() || s.val() === 'waiting';
+        const el = document.getElementById('phase-name');
+        if (el && idle && currentUser.role === 'player' && !el.textContent.trim()) el.textContent = 'Waiting for the Host to Start';
+    });
 })();
 
 database.ref('game/phaseTitle').on('value', (snap) => {

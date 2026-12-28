@@ -15,6 +15,13 @@ html {
 }
 
 @font-face {
+    font-family: 'Cinzel';
+    src: url('Cinzel-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-display: swap;
+}
+
+@font-face {
     font-family: 'ShootingStar';
     src: url('ShootingStar.ttf') format('truetype');
     font-weight: normal;
@@ -40,7 +47,7 @@ body::before {
     left: 0;
     width: 100vw;
     height: 100vh;
-    background-image: url('Subversion Background.png');
+    background-image: url('background.jpg');
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
@@ -56,40 +63,20 @@ body::after {
     left: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(255, 255, 255, 0.3); /* Default: white overlay */
+    background-color: rgba(12, 10, 16, 0.6); /* Default: dark overlay */
     transition: background-color 0.5s ease;
     z-index: -1; /* Above image (-2), below all content */
     pointer-events: none; /* Allow clicks to pass through */
 }
 
-/* Phase-specific overlay colors */
-body.phase-breakfast::after {
-    background-color: rgba(255, 255, 255, 0.3); /* White */
-}
-
-body.phase-talk::after {
-    background-color: rgba(144, 238, 144, 0.3); /* Light Green */
-}
-
-body.phase-deliberation::after {
-    background-color: rgba(173, 216, 230, 0.3); /* Light Blue */
-}
-
-body.phase-voting::after {
-    background-color: rgba(216, 191, 216, 0.3); /* Light Purple */
-}
-
-body.phase-reveal::after {
-    background-color: rgba(255, 200, 124, 0.3); /* Light Orange */
-}
-
-body.phase-circle-of-truth::after {
-    background-color: rgba(255, 0, 0, 0.4); /* Red (slightly more opaque) */
-}
-
-body.phase-night::after {
-    background-color: rgba(0, 0, 128, 0.5); /* Navy Blue (more opaque for darkness) */
-}
+/* Phase-specific overlay colors: dark, so faces and names stand out from the artwork */
+body.phase-breakfast::after { background-color: rgba(44, 38, 20, 0.62); }
+body.phase-talk::after { background-color: rgba(10, 46, 20, 0.66); }
+body.phase-deliberation::after { background-color: rgba(12, 32, 52, 0.66); }
+body.phase-first-vote::after, body.phase-second-vote::after { background-color: rgba(38, 18, 50, 0.68); }
+body.phase-first-vote-reveal::after, body.phase-second-vote-reveal::after { background-color: rgba(58, 32, 6, 0.66); }
+body.phase-circle-of-truth::after { background-color: rgba(96, 0, 0, 0.6); }
+body.phase-night::after { background-color: rgba(2, 4, 44, 0.78); }
 
 /* Disable phase overlay transition (for instant phase changes) */
 body.no-transition::after {
@@ -361,8 +348,6 @@ body.no-transition::after {
     transition: border-color 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
     cursor: pointer;
     z-index: 50 !important; /* Ensure seats are above other elements */
-    min-width: 80px !important;
-    min-height: 80px !important;
 }
 
 /* Host seat - ensure perfect circular alignment */
@@ -1432,399 +1417,6 @@ body.player-ready #timer-display {
     to   { transform: translateX(-50%) rotate(15deg); }
 }
 
-/* =====================================================
-   MOBILE OPTIMIZATION (≤ 600px — phones)
-   =====================================================
-   Core strategy:
-   • Tab panel → bottom drawer (horizontal tabs, slides up)
-   • Seat labels shrink, touch targets stay large enough
-   • All overlays (vote, role reveal, rooms) fill the screen
-   • Raise-hand button repositioned so it doesn't overlap seats
-   • Smoke/banishment vote buttons stack vertically
-   • No pinch-zoom (handled in viewport meta)
-   ===================================================== */
-
-@media (max-width: 600px) {
-
-    /* ── Bottom tab bar ──────────────────────────────── */
-    .tab-container {
-        right: auto;
-        top: auto;
-        bottom: 0;
-        left: 0;
-        width: 100%;
-        flex-direction: column-reverse;
-        z-index: 300;
-    }
-
-    .tab-buttons {
-        flex-direction: row;
-        border-left: none;
-        border-top: 2px solid rgba(255,255,255,0.2);
-        width: 100%;
-        height: 52px;
-        flex-shrink: 0;
-    }
-
-    .tab-button {
-        writing-mode: horizontal-tb;
-        text-orientation: mixed;
-        flex: 1;
-        min-height: unset;
-        height: 52px;
-        padding: 0 8px;
-        font-size: 0.78rem;
-        border-bottom: none;
-        border-right: 1px solid rgba(255,255,255,0.2);
-    }
-
-    .tab-button:last-child { border-right: none; }
-
-    /* Panel slides up from the bottom bar */
-    .tab-content-panel {
-        width: 100% !important;
-        max-height: 0;
-        overflow: hidden;
-        transition: max-height 0.3s ease;
-    }
-
-    .tab-content-panel.open {
-        width: 100% !important;
-        min-width: unset !important;
-        max-width: 100% !important;
-        max-height: 55vh;
-        overflow-y: auto;
-        padding: 16px;
-        border-top: 2px solid rgba(255,255,255,0.2);
-        transition: max-height 0.3s ease;
-    }
-
-    /* Reserve space at bottom so seats aren't hidden */
-    .video-circle-container {
-        padding-bottom: 52px;
-    }
-
-    /* ── Seat labels — compact to prevent vertical overlap ── */
-    .seat-label,
-    body .seat-label {
-        padding: 1px 3px !important;
-        min-width: 0 !important;
-        max-width: 60px !important;
-        width: max-content !important;
-        border-radius: 3px !important;
-        gap: 0 !important;
-        overflow: hidden !important;
-        top: calc(100% + 1px) !important;
-        border-width: 1px !important;
-    }
-
-    .player-name {
-        font-size: 0.5rem !important;
-        line-height: 1 !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        max-width: 58px !important;
-    }
-
-    /* Hide pronouns on mobile to reduce label height and prevent overlap */
-    .player-pronouns {
-        display: none !important;
-    }
-
-    /* AV buttons on seat — slightly bigger hit area */
-    .av-btn {
-        width: 24px !important;
-        height: 20px !important;
-    }
-
-    /* ── Timer / phase display ───────────────────────── */
-    .timer-phase-display {
-        font-size: 0.8rem !important;
-        padding: 3px 10px !important;
-        top: 4px !important;
-        max-width: 70vw !important;
-    }
-
-    .timer-phase-display .phase-name {
-        font-size: 0.85rem !important;
-        letter-spacing: 0.5px !important;
-        line-height: 1.2 !important;
-        margin-bottom: 2px !important;
-    }
-
-    /* ── Vote pill overlay ───────────────────────────── */
-    #vote-pill-overlay {
-        padding: 16px 12px !important;
-        overflow-y: auto;
-        align-items: flex-start !important;
-        justify-content: flex-start !important;
-        padding-top: 40px !important;
-    }
-
-    #vote-pill-title {
-        font-size: 1.4rem !important;
-        margin-bottom: 12px !important;
-    }
-
-    #vote-pills {
-        gap: 8px !important;
-        max-width: 100% !important;
-    }
-
-    #vote-pill-lock-btn {
-        width: 100% !important;
-        padding: 14px !important;
-        font-size: 1rem !important;
-    }
-
-    /* ── Smoke vote buttons (stack vertically on small screens) */
-    #smoke-vote-overlay > div:first-of-type {
-        flex-direction: column !important;
-        gap: 12px !important;
-        width: 90% !important;
-    }
-
-    #smoke-end-btn, #smoke-banish-btn {
-        min-width: unset !important;
-        width: 100% !important;
-        padding: 16px !important;
-        font-size: 1rem !important;
-    }
-
-    /* ── Banishment vote pills ───────────────────────── */
-    #banishment-vote-overlay {
-        padding: 16px 12px !important;
-        overflow-y: auto;
-        align-items: flex-start !important;
-        justify-content: flex-start !important;
-        padding-top: 40px !important;
-    }
-
-    #banishment-player-pills {
-        max-width: 100% !important;
-        gap: 8px !important;
-    }
-
-    #banishment-lock-btn {
-        width: 100% !important;
-        padding: 14px !important;
-    }
-
-    /* ── Reveal buttons (bottom-center floating) ─────── */
-    #endgame-smoke-reveal-btn,
-    #endgame-banish-reveal-btn,
-    #endgame-role-reveal-btn {
-        width: 90% !important;
-        bottom: 70px !important; /* above the tab bar */
-        font-size: 1rem !important;
-        padding: 14px 16px !important;
-    }
-
-    /* ── Room overlay ────────────────────────────────── */
-    #room-name-display {
-        font-size: 1.4rem !important;
-        top: 12px !important;
-    }
-
-    /* ── Modals ──────────────────────────────────────── */
-    .modal-content {
-        width: 92vw !important;
-        max-width: unset !important;
-        padding: 20px 16px !important;
-        margin: 16px auto !important;
-    }
-
-    .modal-content input[type="text"] {
-        font-size: 16px; /* prevent iOS auto-zoom on focus */
-        padding: 10px 12px;
-    }
-
-    .control-button {
-        padding: 12px 20px !important;
-        font-size: 0.95rem !important;
-    }
-
-    /* ── Observer floating mic button ────────────────── */
-    #obs-mic-btn {
-        width: 64px !important;
-        height: 64px !important;
-        top: 8px !important;
-    }
-
-    /* ── Raise hand button ───────────────────────────── */
-    #raise-hand-btn {
-        filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5));
-    }
-    #raise-hand-btn:active {
-        transform: scale(0.94);
-    }
-    /* Raised state — golden glow */
-    #raise-hand-btn.hand-raised {
-        filter: drop-shadow(0 0 10px rgba(255,200,0,0.8));
-    }
-    /* ── Raise hand button (mobile size) ─────────────── */
-    #raise-hand-btn {
-        width: 64px !important;
-        height: 64px !important;
-        top: 8px !important;
-        /* left is set by JS — just ensure it doesn't overflow */
-    }
-
-    /* ── AV status icons (mic/cam off) ───────────────── */
-    .av-icon svg {
-        width: 9px !important;
-        height: 9px !important;
-    }
-
-    /* ── Room list in tab panel ──────────────────────── */
-    .room-list .room-item {
-        padding: 10px !important;
-        margin-bottom: 8px !important;
-    }
-
-    .room-name {
-        font-size: 0.88rem !important;
-    }
-
-    .room-count {
-        font-size: 0.78rem !important;
-    }
-}
-
-
-/* ── Landscape phones (short height ≤ 500px, not a tablet) ────────────────── */
-@media (max-height: 500px) and (max-width: 1024px) and (orientation: landscape) {
-
-    /* Move tab bar to bottom, same as portrait mobile */
-    .tab-container {
-        right: auto;
-        top: auto;
-        bottom: 0;
-        left: 0;
-        width: 100%;
-        flex-direction: column-reverse;
-        z-index: 300;
-    }
-
-    .tab-buttons {
-        flex-direction: row;
-        border-left: none;
-        border-top: 2px solid rgba(255,255,255,0.2);
-        width: 100%;
-        height: 44px;
-        flex-shrink: 0;
-    }
-
-    .tab-button {
-        writing-mode: horizontal-tb;
-        flex: 1;
-        min-height: unset;
-        height: 44px;
-        padding: 0 6px;
-        font-size: 0.72rem;
-        border-bottom: none;
-        border-right: 1px solid rgba(255,255,255,0.2);
-    }
-
-    .tab-button:last-child { border-right: none; }
-
-    .tab-content-panel {
-        width: 100% !important;
-        max-height: 0;
-        overflow: hidden;
-        transition: max-height 0.3s ease;
-    }
-
-    .tab-content-panel.open {
-        width: 100% !important;
-        min-width: unset !important;
-        max-width: 100% !important;
-        max-height: 60vh;
-        overflow-y: auto;
-        padding: 12px;
-        border-top: 2px solid rgba(255,255,255,0.2);
-        transition: max-height 0.3s ease;
-    }
-
-    /* Compact seat labels to prevent overlap */
-    .seat-label,
-    body .seat-label {
-        padding: 1px 3px !important;
-        min-width: 0 !important;
-        max-width: 52px !important;
-        width: max-content !important;
-        border-radius: 3px !important;
-        gap: 0 !important;
-        overflow: hidden !important;
-        top: calc(100% + 1px) !important;
-        border-width: 1px !important;
-    }
-
-    .player-name {
-        font-size: 0.5rem !important;
-        line-height: 1 !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        max-width: 50px !important;
-    }
-
-    /* Hide pronouns in landscape — no vertical space */
-    .player-pronouns {
-        display: none !important;
-    }
-
-    /* Phase title compact */
-    .timer-phase-display {
-        font-size: 0.7rem !important;
-        padding: 2px 8px !important;
-        top: 4px !important;
-        max-width: 60vw !important;
-    }
-
-    .timer-phase-display .phase-name {
-        font-size: 0.75rem !important;
-        letter-spacing: 0.5px !important;
-        line-height: 1.1 !important;
-        margin-bottom: 1px !important;
-    }
-
-    /* AV buttons tiny in landscape */
-    .av-btn {
-        width: 20px !important;
-        height: 18px !important;
-    }
-
-    /* Raise hand button repositioned for landscape */
-    #raise-hand-btn {
-        width: 56px !important;
-        height: 56px !important;
-        top: 6px !important;
-    }
-}
-
-/* ── Very small phones (≤ 380px, older iPhones/Androids) ── */
-@media (max-width: 380px) {
-    .tab-button {
-        font-size: 0.65rem;
-        padding: 0 4px;
-    }
-
-    .player-name {
-        font-size: 0.58rem !important;
-    }
-
-    .seat-label {
-        min-width: 44px !important;
-        padding: 3px 4px !important;
-    }
-
-    #vote-pill-title {
-        font-size: 1.2rem !important;
-    }
-}
-
 /* ── Prevent iOS input zoom (font-size must be >= 16px) ── */
 @media (max-width: 600px) {
     input[type="text"],
@@ -1839,18 +1431,6 @@ body.player-ready #timer-display {
     button, .video-seat, .room-item, .tab-button {
         -webkit-tap-highlight-color: transparent;
         touch-action: manipulation; /* disable double-tap zoom on interactive elements */
-    }
-
-    /* Ensure seats are large enough to tap comfortably */
-    .video-seat {
-        min-width: 56px !important;
-        min-height: 56px !important;
-    }
-
-    /* Prod seats are intentionally smaller on mobile — override both size floors */
-    .video-seat.prod-seat {
-        min-width: unset !important;
-        min-height: unset !important;
     }
 }
 /* ── Audio level ring ─────────────────────────────────────────────────────
@@ -1886,3 +1466,330 @@ body.player-ready #timer-display {
 
 /* Hide ring for empty seats — no speaker, no glow */
 .video-seat.empty .audio-ring { display: none; }
+
+/* ============================================================
+   LAYOUT, WINDOWS AND CONTROLS
+   ui.js sets data-ui on <html>: "desk", "phone" (upright) or
+   "wide" (phone held sideways), and the sizes used below.
+   ============================================================ */
+:root { --name-size: 19px; --pron-size: 13px; --cell: 130px; --title-bottom: 60px; --strip-b: 14px; --area-cx: 50vw; --area-w: 90vw; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+button:focus-visible, input:focus-visible, .video-seat:focus-visible, [tabindex]:focus-visible { outline: 3px solid #FFD700 !important; outline-offset: 2px; }
+
+/* ── Name tags ─────────────────────────────────────────────── */
+.seat-label, body .seat-label {
+    padding: 6px 10px !important;
+    min-width: min(96px, var(--cell)) !important;
+    max-width: var(--cell) !important;
+    background: rgba(0, 0, 0, 0.9) !important;
+}
+.seat-label .player-name, .video-seat .player-name {
+    font-size: calc(var(--name-size) * var(--fit, 1)) !important;
+    line-height: 1.25;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.seat-label .player-pronouns { font-size: calc(var(--pron-size) * var(--fit, 1)) !important; line-height: 1.2; margin-top: 1px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: rgba(255,255,255,0.85); }
+.seat-label .player-pronouns:empty { display: none; }
+#seat-A .seat-label { max-width: var(--host-cell) !important; }
+.prod-seat .seat-label { max-width: var(--prod-cell) !important; }
+.room-seat .seat-label { max-width: var(--room-cell, 200px) !important; }
+.video-seat .av-status-icons { bottom: 6px; }
+
+/* Your own mic and camera buttons sit on the rim of your video, clear of your name */
+.seat-label .av-btn { width: 36px; height: 36px; border-radius: 50%; top: -52px; background: rgba(20,20,20,0.95); border: 2px solid rgba(255,255,255,0.55); }
+.seat-label .av-btn.av-muted { background: #B3182F; border-color: #FF9AA8; }
+.seat-label .mic-btn { left: calc(50% - 54px); }
+.seat-label .cam-btn { right: calc(50% - 54px); }
+
+html[data-ui="phone"] .seat-label, html[data-ui="wide"] .seat-label, html[data-ui="phone"] body .seat-label, html[data-ui="wide"] body .seat-label {
+    padding: 1px 5px !important; min-width: 0 !important; border-width: 1px !important; border-radius: 5px !important; top: calc(100% + 1px) !important;
+}
+html[data-ui="phone"] .seat-label .av-btn, html[data-ui="wide"] .seat-label .av-btn { display: none !important; }
+html.ui-tight .seat-label .player-pronouns { display: none; }
+html:not([data-ui="desk"]) .prod-seat .player-pronouns, html:not([data-ui="desk"]) #seat-A .player-pronouns { display: none; }
+html[data-ui="phone"] .prod-seat .seat-label { padding: 1px 2px !important; }
+.video-seat.empty .seat-label { display: none; }
+html:not([data-ui="desk"]) .prod-seat .player-name { font-size: calc(12px * var(--fit, 1)) !important; }
+html:not([data-ui="desk"]) .video-seat { border-width: 3px; }
+html:not([data-ui="desk"]) .video-seat.empty::before { font-size: 0.62rem; }
+html:not([data-ui="desk"]) .prod-seat.empty::before { display: none; }
+html:not([data-ui="desk"]) .name-overlay > div { font-size: 11px !important; margin-top: 0 !important; }
+
+/* ── Phase title and timer: always on a dark strip ─────────── */
+.timer-phase-display { top: 10px !important; left: var(--title-cx, 50vw) !important; width: max-content !important; max-width: var(--title-w, 90vw); background: rgba(0,0,0,0.82); border-radius: 12px; padding: 5px 20px; }
+.timer-phase-display:not(:has(.phase-name:not(:empty))):not(:has(.timer:not([style*="none"]))) { visibility: hidden; }
+.timer-phase-display .phase-name { font-size: 1.6rem; line-height: 1.25; margin-bottom: 0; color: #D5DCFF; }
+.timer-phase-display .timer { font-size: 2.4rem; line-height: 1.1; }
+html[data-ui="wide"] .timer-phase-display, html[data-ui="phone"] .timer-phase-display { padding: 2px 12px; width: max-content !important; }
+html:not([data-ui="desk"]) .timer-phase-display:has(.timer:not([style*="none"])) { display: flex !important; align-items: center; gap: 10px; }
+html:not([data-ui="desk"]) .timer-phase-display .phase-name { font-size: 0.95rem; letter-spacing: 0.5px; width: auto; }
+html:not([data-ui="desk"]) .timer-phase-display .timer { font-size: 1.15rem; width: auto; }
+html[data-ui="phone"] .timer-phase-display { top: 84px !important; }
+html[data-ui="wide"] .timer-phase-display { top: 2px !important; }
+@media (max-height: 719px) and (min-width: 601px) {
+    html[data-ui="desk"] .timer-phase-display { top: 6px !important; }
+    html[data-ui="desk"] .timer-phase-display .phase-name { font-size: 1.3rem; }
+    html[data-ui="desk"] .timer-phase-display .timer { font-size: 1.9rem; }
+}
+
+/* ── Raise Hand, microphone and camera ─────────────────────── */
+#raise-hand-btn { left: calc(max(110px, 12vw) + 14px); top: 10px !important; width: 72px !important; height: 72px !important; }
+#mobile-av-bar { position: fixed; z-index: 1500; display: none; gap: 6px; }
+html:not([data-ui="desk"]) #mobile-av-bar.on { display: flex; }
+#mobile-av-bar button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.6); background: rgba(25,25,25,0.95) !important; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
+#mobile-av-bar button.muted { background: #B3182F !important; border-color: #FF9AA8 !important; }
+#mobile-av-bar button.muted::after { content: ''; position: absolute; width: 30px; height: 3px; background: #fff; transform: rotate(45deg); border-radius: 2px; }
+#mobile-av-bar button { position: relative; }
+html[data-ui="phone"] #mobile-av-bar { top: 8px; right: 6px; }
+html[data-ui="phone"] #raise-hand-btn { left: auto; right: 106px; top: 6px !important; width: 48px !important; height: 48px !important; }
+html[data-ui="wide"] #mobile-av-bar { left: 6px; bottom: 6px; }
+html[data-ui="wide"] #raise-hand-btn { left: 28px; top: auto !important; bottom: 54px; width: 50px !important; height: 50px !important; }
+body.phase-night #mobile-av-bar, body.phase-breakfast #mobile-av-bar { z-index: 900; }
+
+/* ── Side rooms ────────────────────────────────────────────── */
+#breakout-room-label { left: calc(max(110px, 12vw) + 104px) !important; top: 14px !important; max-width: 30vw; }
+#breakout-room-name { font-size: 2.1rem !important; line-height: 1.1; }
+#prod-in-room-display { font-size: 1.05rem !important; }
+html.ui-in-room[data-ui="desk"] #raise-hand-btn { left: 14px; }
+html.ui-in-room[data-ui="desk"] #breakout-room-label { left: 100px !important; }
+html.ui-in-room[data-ui="desk"]:not(:has(#raise-hand-btn)) #breakout-room-label { left: 20px !important; }
+html[data-ui="phone"] #breakout-room-label { left: 12px !important; top: 10px !important; max-width: calc(100vw - 176px); }
+html[data-ui="wide"] #breakout-room-label { left: 12px !important; top: 8px !important; max-width: 150px; }
+html:not([data-ui="desk"]) #breakout-room-name { font-size: 1.35rem !important; }
+html:not([data-ui="desk"]) #prod-in-room-display { font-size: 0.85rem !important; }
+
+/* ── Tabs and the panel ────────────────────────────────────── */
+.tab-button { flex: 0 1 150px; min-height: 0; padding: 8px 12px; transition: background-color 0.3s ease; }
+.tab-content-panel { position: relative; transition: none; } /* closes at once, like it opens, so the tabs never lag over the seats */
+html[data-ui="phone"] .tab-container { right: auto; top: auto; bottom: 0; left: 0; width: 100%; flex-direction: column-reverse; z-index: 300; }
+html[data-ui="phone"] .tab-buttons { flex-direction: row; border-left: none; border-top: 2px solid rgba(255,255,255,0.2); width: 100%; height: 53px; flex-shrink: 0; }
+html[data-ui="phone"] .tab-button { writing-mode: horizontal-tb; flex: 1 1 0; padding: 0 4px; font-size: 0.8rem; border-bottom: none; border-right: 1px solid rgba(255,255,255,0.2); }
+html[data-ui="phone"] .tab-content-panel { width: 100% !important; min-width: 0; max-width: none; height: 0; transition: none; }
+html[data-ui="phone"] .tab-content-panel.open { height: var(--drawer, 46vh); overflow-y: auto; padding: 14px; border-left: none; border-top: 2px solid rgba(255,255,255,0.2); }
+html[data-ui="wide"] .tab-buttons { width: 46px; }
+html[data-ui="wide"] .tab-button { flex: 1 1 0; padding: 2px; font-size: 0.78rem; line-height: 1.15; white-space: normal; }
+html[data-ui="wide"] .tab-content-panel { transition: none; }
+html[data-ui="wide"] .tab-content-panel.open { width: min(320px, 42vw); min-width: 0; max-width: none; padding: 12px; }
+html:not([data-ui="desk"]) .control-button { min-height: 44px; }
+
+/* Rooms are buttons */
+.room-list .room-item { display: block; width: 100%; font: inherit; color: inherit; text-align: left; }
+
+/* ── Buttons ───────────────────────────────────────────────── */
+.control-button.danger { background: #B3182F; }
+.control-button.danger:hover { background: #CB2440; }
+.control-button:disabled, .control-button:disabled:hover { background: rgba(255,255,255,0.08) !important; color: #B9B9B9 !important; cursor: not-allowed; transform: none; }
+.control-button:disabled[data-why]::after { content: attr(data-why); display: block; font-size: 0.75rem; font-weight: normal; margin-top: 1px; }
+.phase-button.current { background: #FFD700 !important; color: #1A1205 !important; }
+.phase-button.current::after { content: ' (now)'; }
+.player-button { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+.player-button:hover { box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4); }
+.erase-section { margin-top: 30px; padding-top: 16px; border-top: 2px solid rgba(255,255,255,0.2); }
+.fold-button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 36px; margin-bottom: 6px; padding: 0 6px; background: none; border: 1px solid transparent; border-radius: 6px; color: #ccc; cursor: pointer; }
+.fold-button:hover { border-color: rgba(255,255,255,0.4); background: rgba(255,255,255,0.08); }
+.fold-button span { color: #ccc !important; }
+html:not([data-ui="desk"]) #per-player-mute-list button { width: 44px !important; height: 44px !important; margin-left: 6px; }
+
+/* ── The space above the table: reveals and winners ────────── */
+.big-reveal {
+    position: fixed; left: var(--area-cx); top: calc(var(--title-bottom) + 5px); transform: translateX(-50%); z-index: 9500; opacity: 0;
+    transition: opacity 0.5s; pointer-events: none; text-align: center; white-space: nowrap; text-transform: uppercase;
+    font-weight: 900; letter-spacing: 0.04em; color: #fff; line-height: 1.1;
+    font-size: clamp(22px, calc((var(--area-top, 150px) - var(--title-bottom)) * 0.62), 68px);
+    background: rgba(0,0,0,0.92); padding: 3px 26px; border-radius: 12px; border: 2px solid rgba(255,255,255,0.5); max-width: var(--area-w);
+}
+#endgame-role-reveal-text { display: flex; align-items: baseline; gap: 0.35em; font-size: clamp(20px, calc((var(--area-top, 150px) - var(--title-bottom)) * 0.55), 58px); }
+#endgame-role-reveal-text .big-who { font-size: 0.5em; text-transform: none; letter-spacing: 0; }
+html[data-ui="phone"] .big-reveal { font-size: 24px; padding: 3px 14px; }
+html[data-ui="phone"] #role-reveal-text { top: 80px !important; } /* below the hosts and Raise Hand */
+html[data-ui="phone"] #endgame-role-reveal-text { font-size: 22px; }
+#endgame-winners-names-display {
+    position: fixed; top: calc(var(--title-bottom) + 6px); left: var(--area-cx); transform: translateX(-50%); z-index: 9400; pointer-events: none;
+    width: max-content; max-width: var(--area-w); max-height: 34vh; overflow: hidden; background: rgba(0,0,0,0.92); border: 2px solid #FFD700; border-radius: 12px;
+    padding: 8px 24px; color: #fff; font-weight: 900; font-size: 2.6rem; line-height: 1.2; text-align: center; text-wrap: balance; overflow-wrap: anywhere;
+}
+#endgame-winners-names-display[data-long="yes"] { font-size: 1.6rem; }
+#endgame-winners-names-display[data-long="very"] { font-size: 1.15rem; }
+html:not([data-ui="desk"]) #endgame-winners-names-display { font-size: 1.5rem; padding: 5px 12px; }
+html[data-ui="wide"] #endgame-winners-names-display { font-size: 1.1rem; padding: 3px 12px; }
+html:not([data-ui="desk"]) #endgame-winners-names-display[data-long="yes"] { font-size: 1.05rem; }
+html:not([data-ui="desk"]) #endgame-winners-names-display[data-long="very"] { font-size: 0.8rem; }
+
+/* ── Reveal buttons: in their own strip under the table ────── */
+#my-reveal-button, #role-reveal-btn, #endgame-smoke-reveal-btn, #endgame-banish-reveal-btn, #endgame-role-reveal-btn {
+    position: fixed; left: var(--area-cx) !important; bottom: var(--strip-b) !important; transform: translateX(-50%) !important; z-index: 1000 !important;
+    min-height: 44px; padding: 8px 26px !important; font-size: 1.05rem !important; width: auto !important; max-width: var(--area-w); white-space: nowrap;
+}
+#my-reveal-button { background: #1E7A34 !important; border-color: #7BE495 !important; color: #fff !important; }
+.player-select-btn[style*="220, 20, 60"] div, .revote-player-select-btn[style*="220, 20, 60"] div { color: #fff !important; opacity: 1 !important; }
+
+/* ── Voting screens: scroll, start under the title, keep the lock button in view ── */
+#vote-pill-overlay, #smoke-vote-overlay, #banishment-vote-overlay {
+    top: calc(var(--title-bottom) + 6px) !important; height: auto !important; bottom: 0; padding: 8px 16px 0 !important;
+    overflow-y: auto; overscroll-behavior: contain; justify-content: flex-start !important; align-items: center !important;
+    background: #0B0B0F !important; box-shadow: 0 0 0 200vmax #0B0B0F;
+}
+#vote-pill-overlay::before, #smoke-vote-overlay::before, #banishment-vote-overlay::before { content: ''; margin-top: auto; }
+#vote-pill-overlay::after, #smoke-vote-overlay::after, #banishment-vote-overlay::after { content: ''; margin-bottom: auto; }
+.vote-bar { position: sticky; bottom: 0; width: 100%; padding: 8px 0 14px; background: linear-gradient(to bottom, rgba(11,11,15,0), #0B0B0F 14px); text-align: center; }
+.vote-bar p { margin-bottom: 6px !important; }
+.vote-bar button { margin-top: 0 !important; min-height: 48px; min-width: min(320px, 90%); }
+.vote-bar button:not(:disabled) { background: #1E7A34 !important; color: #fff !important; }
+.vote-bar button:disabled { background: #33343C !important; color: #D8D8DE !important; cursor: not-allowed !important; }
+#vote-pill-overlay h2, #smoke-vote-overlay h2, #banishment-vote-overlay h2 { font-size: 1.7rem !important; }
+#banishment-vote-overlay h2 { color: #FF6B81 !important; }
+#banishment-player-pills { max-width: 600px !important; }
+html:not([data-ui="desk"]) #vote-pill-buttons, html:not([data-ui="desk"]) #banishment-player-pills { gap: 8px !important; margin-bottom: 8px !important; }
+html:not([data-ui="desk"]) #vote-pill-buttons button, html:not([data-ui="desk"]) #banishment-player-pills button { padding: 10px 14px !important; min-width: 104px !important; min-height: 44px; }
+html[data-ui="wide"] #vote-pill-overlay h2, html[data-ui="wide"] #smoke-vote-overlay h2, html[data-ui="wide"] #banishment-vote-overlay h2 { font-size: 1.25rem !important; margin-bottom: 4px !important; }
+html[data-ui="wide"] #vote-pill-subtitle, html[data-ui="wide"] #banishment-vote-overlay > p { margin-bottom: 8px !important; }
+html[data-ui="phone"] #smoke-vote-overlay > div:first-of-type { flex-direction: column; width: 90%; }
+
+/* ── Windows: never taller than the screen ─────────────────── */
+.modal-content { max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); overflow-y: auto; }
+#smoke-revealer-picker > div, #banish-revealer-picker > div, #role-assign-picker > div, #first-revealer-modal > div, #revote-reveal-modal > div, #host-assign-vote-modal > div {
+    max-height: calc(100vh - 20px) !important; max-height: calc(100dvh - 20px) !important; overflow-y: auto !important; box-sizing: border-box;
+}
+#role-assign-picker { padding: 10px !important; }
+html:not([data-ui="desk"]) .modal-content, html:not([data-ui="desk"]) #smoke-revealer-picker > div, html:not([data-ui="desk"]) #banish-revealer-picker > div,
+html:not([data-ui="desk"]) #role-assign-picker > div, html:not([data-ui="desk"]) #first-revealer-modal > div, html:not([data-ui="desk"]) #revote-reveal-modal > div { padding: 16px !important; width: 94%; }
+#smoke-revealer-picker > div > button, #banish-revealer-picker > div > button { position: sticky; bottom: 0; min-height: 44px; width: 100%; box-shadow: 0 0 0 18px #1A1A2E; clip-path: inset(-10px -18px -30px); background: #33343C !important; color: #fff !important; }
+.player-select-btn div + div, .revote-player-select-btn div + div { color: #E6E6E6 !important; }
+.sv-first-time .modal-buttons button:not(.primary) { display: none; }
+.order-move { width: 32px; height: 32px; flex: none; border-radius: 6px; border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.1); color: #fff; cursor: pointer; }
+html:not([data-ui="desk"]) .order-move { width: 44px; height: 44px; }
+
+/* ── The wheel fits any screen ─────────────────────────────── */
+.wheel-box { position: relative; margin: 0 auto; aspect-ratio: 1; width: min(500px, 84vw, calc(100vh - 330px)); min-width: 200px; }
+.wheel-box canvas { width: 100%; height: 100%; display: block; }
+.wheel-result { margin-top: 10px; font-size: 1.7rem; font-weight: bold; color: #FFD700; }
+.wheel-result:empty { display: none; }
+#tiebreaker-wheel-modal .modal-content, #player-tiebreaker-wheel-modal .modal-content { padding: 18px; }
+#tiebreaker-wheel-modal h2, #player-tiebreaker-wheel-modal h2 { font-size: 1.4rem; margin-bottom: 26px !important; }
+.wheel-settings { margin-top: 12px !important; }
+.wheel-settings input { margin-bottom: 0; }
+#spin-wheel-btn { margin-top: 12px !important; padding: 11px 34px !important; }
+#player-tiebreaker-wheel-modal .wheel-box { width: min(500px, 84vw, calc(100vh - 230px)); }
+html[data-ui="phone"] .wheel-box, html[data-ui="phone"] #player-tiebreaker-wheel-modal .wheel-box { min-width: 0; }
+html[data-ui="wide"] #tiebreaker-wheel-modal .modal-content, html[data-ui="wide"] #player-tiebreaker-wheel-modal .modal-content { display: grid; grid-template-columns: auto 1fr; column-gap: 20px; align-items: center; max-width: 780px !important; padding: 12px 18px !important; }
+html[data-ui="wide"] #tiebreaker-wheel-modal h2, html[data-ui="wide"] #player-tiebreaker-wheel-modal h2 { grid-column: 2; font-size: 1.1rem; margin: 0 !important; }
+html[data-ui="wide"] .wheel-box, html[data-ui="wide"] #player-tiebreaker-wheel-modal .wheel-box { grid-column: 1; grid-row: 1 / span 5; width: calc(100vh - 74px); margin-top: 18px; }
+html[data-ui="wide"] .wheel-side, html[data-ui="wide"] #player-tiebreaker-wheel-modal p, html[data-ui="wide"] #player-wheel-result { grid-column: 2; }
+
+/* ── Messages ──────────────────────────────────────────────── */
+#sv-messages { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 100000; display: flex; flex-direction: column; gap: 8px; width: min(440px, 92vw); pointer-events: none; }
+.sv-message { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 18px; background: #1A1A2E; border: 2px solid #FFD700; border-radius: 10px; color: #fff; box-shadow: 0 6px 24px rgba(0,0,0,0.6); }
+.sv-message span { flex: 1; }
+.sv-message button { min-height: 40px; padding: 0 16px; border: none; border-radius: 6px; background: #FFD700; color: #1A1205; font-weight: bold; cursor: pointer; }
+.sv-ask { z-index: 100001; }
+
+/* ── Login title ───────────────────────────────────────────── */
+.game-title { color: #FFD86B; text-shadow: 0 2px 0 #000, 0 0 18px #000, 0 0 40px #000; }
+html.ui-circle .video-seat[data-cot-active] .seat-label { opacity: 0; }
+html.ui-glide .video-seat { transition: left 0.5s ease, top 0.5s ease, width 0.5s ease, height 0.5s ease, border-color 0.3s ease !important; }
+.video-seat[data-cot-active] .audio-ring { width: 86%; height: 86%; } /* the talking glow stays clear of the players beside them */
+@media (max-width: 1100px) {
+    html[data-ui="desk"] .timer-phase-display { padding: 4px 12px; }
+    html[data-ui="desk"] .timer-phase-display .phase-name { font-size: 1.1rem; letter-spacing: 1px; }
+    html[data-ui="desk"] .timer-phase-display .timer { font-size: 1.7rem; }
+}
+@media (max-width: 1100px) { html[data-ui="desk"] #breakout-room-name { font-size: 1.2rem !important; } html[data-ui="desk"] #breakout-room-label { max-width: 120px; } }
+#vote-pill-overlay, #smoke-vote-overlay, #banishment-vote-overlay { scroll-padding: 10px 0 120px; }
+.modal-content, #smoke-revealer-picker > div, #banish-revealer-picker > div, #role-assign-picker > div, #first-revealer-modal > div, #revote-reveal-modal > div { scroll-padding: 10px 0 80px; }
+
+
+/* ============================================================
+   FINISHING: fonts, colors, labels, small screens, motion
+   ============================================================ */
+/* Upright phones get a tall picture with the whole Subversion name in it */
+@media (max-width: 600px) and (orientation: portrait) { body::before { background-image: url('background-phone.jpg'); } }
+
+/* One display font for titles, a plain one for controls */
+.game-title, .timer-phase-display .phase-name, .big-reveal, #endgame-winners-names-display, .modal-content h2, .tab-content h3, .overlay-message, #breakout-room-name,
+#vote-pill-overlay h2, #smoke-vote-overlay h2, #banishment-vote-overlay h2, .role-card h2,
+#role-assign-picker h3, #smoke-revealer-picker h3, #banish-revealer-picker h3, #first-revealer-modal h2, #revote-reveal-modal h2, #host-assign-vote-modal h3 { font-family: 'Cinzel', Georgia, serif; font-weight: 700; }
+
+/* Gold for the main action, red only for erasing or removing */
+.control-button.primary, .role-button.host-button, .role-button.player-button, .vote-bar button:not(:disabled) { background: linear-gradient(180deg, #F2CC5B, #D9A32B) !important; color: #1A1205 !important; }
+.control-button.primary:hover, .role-button:hover { background: linear-gradient(180deg, #FFDB73, #E5B03A) !important; box-shadow: 0 4px 16px rgba(242, 204, 91, 0.35); }
+.control-button.primary:disabled, .control-button.primary:disabled:hover { background: rgba(255,255,255,0.08) !important; color: #B9B9B9 !important; box-shadow: none; }
+.tab-button.active { background: rgba(242, 204, 91, 0.22); border-left-color: #F2CC5B; }
+.modal-content h2, .tab-content h3 { color: #FFD86B; }
+.control-section h4 { color: #E3E3E8; }
+
+/* Login */
+.password-label, .field-label { display: block; text-align: left; font-weight: bold; margin-bottom: 6px; }
+.role-card p.error-message { color: #FFB3BE; background: rgba(120, 0, 20, 0.55); border: 1px solid #FF6B81; border-radius: 6px; padding: 8px; margin: 0 0 14px; font-weight: bold; }
+.password-input[aria-invalid="true"] { border-color: #FF6B81; }
+.game-subtitle { color: #F1F1F4; text-shadow: 0 1px 3px #000, 0 0 14px #000; margin-bottom: 28px; }
+.role-button { min-height: 48px; }
+.role-card { background: rgba(0,0,0,0.82); }
+.not-found { width: min(420px, 92vw); margin: 24px auto 0; }
+.not-found a { display: block; text-decoration: none; text-align: center; }
+@media (max-height: 500px) and (orientation: landscape) {
+    .landing-page { padding: 8px; }
+    .landing-page .game-title { font-size: 1.5rem; margin-bottom: 2px; }
+    .landing-page .game-subtitle { font-size: 0.95rem; margin-bottom: 8px; }
+    .landing-page .role-selection { gap: 16px; flex-direction: row; }
+    .landing-page .role-card { padding: 12px 20px; width: min(300px, 46vw); }
+    .landing-page .role-card h2 { font-size: 1.2rem; margin-bottom: 6px; }
+    .landing-page .password-input { margin-bottom: 10px; padding: 9px; }
+}
+
+/* Panel */
+.tab-content-panel { background: rgba(10, 10, 14, 0.96); }
+.tab-buttons { background: rgba(10, 10, 14, 0.96); }
+.viewer-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 8px 12px; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; }
+.viewer-row small { display: block; color: #C4C4C8; font-size: 0.8rem; margin-top: 2px; }
+.viewer-row label { cursor: pointer; }
+.viewer-row .toggle-switch { flex: none; }
+.toggle-switch input:focus-visible + .toggle-slider { outline: 3px solid #FFD700; outline-offset: 2px; }
+.fold { margin: 6px 0 10px; }
+.fold summary { cursor: pointer; padding: 10px 12px; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; font-weight: bold; margin-bottom: 8px; }
+.host-tag { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 4px; background: #F2CC5B; color: #1A1205; font-size: 0.7rem; font-weight: bold; }
+.room-players div { font-size: 0.82rem; }
+.tip { color: #C4C4C8; font-size: 0.82rem; margin-top: 14px; line-height: 1.4; }
+#end-game-tab .control-button.danger { width: 100%; }
+#raise-hand-btn { position: fixed; z-index: 1500; padding: 0; border: none; border-radius: 50%; background: rgba(0,0,0,0.6); cursor: pointer; }
+
+/* Set Timer: every label sits above its box */
+.timer-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin: 4px 0; }
+.timer-fields .full { grid-column: 1 / -1; }
+.timer-fields label { display: block; font-weight: bold; margin-bottom: 5px; }
+.timer-fields input { margin-bottom: 0; }
+
+/* Windows with a long list keep their buttons in view */
+.window-bar, #role-assign-picker .window-bar { position: sticky; bottom: -30px; display: flex; gap: 12px; justify-content: center; margin: 14px -30px -30px; padding: 14px 30px; background: #1A1A1A; border-top: 1px solid rgba(255,255,255,0.25); }
+.window-bar button { flex: 1; min-height: 46px; }
+html:not([data-ui="desk"]) .window-bar { bottom: -16px; margin: 12px -16px -16px; padding: 10px 16px; }
+#role-assign-picker .window-bar { background: #1A1A2E; }
+
+/* Voting: the three screens share one look, and show only your choice once locked */
+#smoke-end-btn, #smoke-banish-btn { min-width: 200px !important; }
+.voted-for { font-size: 1.5rem; margin: 10px 0 18px; }
+.voted-for strong { display: block; font-size: 2.4rem; color: #FFD86B; margin-top: 6px; }
+.voted h2, .voted #vote-pill-subtitle, .voted #vote-pill-buttons, .voted #vote-pill-selection, .voted #banishment-player-pills, .voted #banishment-vote-display, .voted > p:not(.voted-for), .voted > div:not(.vote-bar), .voted .vote-bar button { display: none !important; }
+.vote-bar > div { color: #8BE39A !important; font-size: 1.1rem !important; font-weight: bold; margin-top: 4px !important; }
+.overlay-note { font-size: 1.15rem; margin-top: 18px; text-shadow: none; line-height: 1.5; padding: 0 20px; }
+.overlay-message { font-size: clamp(1.8rem, 5vw, 3rem); }
+
+/* Touch screens: nothing smaller than a fingertip */
+@media (pointer: coarse) {
+    .control-button, .order-btn, .player-select-btn { min-height: 44px; }
+    .limit-btn, .order-move { width: 44px !important; height: 44px !important; }
+    .seat-label .av-btn { width: 44px; height: 44px; top: -60px; }
+}
+html:not([data-ui="desk"]) .limit-btn { width: 44px; height: 44px; }
+
+/* People who ask their device for less motion get less motion */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    .audio-ring { transform: translate(-50%, -50%) scale(1.12) !important; }
+}
+.phone-only { display: none; }
+html[data-ui="phone"] .phone-only { display: inline; }
+#role-assign-picker .window-bar { bottom: -28px; margin: 14px -32px -28px; }
+html:not([data-ui="desk"]) #role-assign-picker .window-bar { bottom: -16px; margin: 12px -16px -16px; }
+.timer-toggle:disabled[data-why]::after, [onclick="cancelTimer()"]:disabled[data-why]::after { display: none; }
