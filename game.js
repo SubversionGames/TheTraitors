@@ -1084,7 +1084,14 @@ function setupFirebaseListeners() {
             }
         }
         if (Object.keys(_seatFixes).length) database.ref().update(_seatFixes);
-        gameState.players = players;
+        if (!window._seatViewOn) { // every page follows the list of switched host seats
+            window._seatViewOn = true;
+            database.ref('game/displaySwap').on('value', (s) => _showSeatView((s.val() || {}).view));
+        }
+        window._rawPlayers = players;
+        gameState.players = _asShown(players);
+        _syncMyHostSeat();
+        if (window._lkSeatsChanged) window._lkSeatsChanged();
         updatePlayerDisplay();
         if (typeof window._refreshAVIcons === 'function') window._refreshAVIcons();
     });
@@ -1691,6 +1698,15 @@ function setupFirebaseListeners() {
         
         // Only players can vote
         if (currentUser.role !== 'player') return;
+
+        // Someone who refreshes during the revote gets the ballot back too
+        setTimeout(() => {
+            Promise.all([database.ref('game/secondVote/tiedSeats').once('value'), database.ref('game/secondVoteReveal/active').once('value')])
+                .then(([on, revealing]) => {
+                    const o = document.getElementById('vote-pill-overlay');
+                    if (on.val() && !revealing.val() && o && getComputedStyle(o).display === 'none') window.showVotePillOverlay(true);
+                });
+        }, 1200);
 
         // Remove all seat glows from previous phases
         for (let i = 1; i <= 25; i++) {
@@ -2432,7 +2448,10 @@ function showVoteOnNameTag(seatNumber, votedForName, playerView) {
     const seatLabel = nameElement ? nameElement.parentElement : null;
     
     if (!nameElement || !pronounsElement || !seatLabel) {
-        console.error('Name tag elements not found for seat', seatNumber);
+        // Right after a refresh the chairs are not drawn yet: show it as soon as they are
+        const tries = (window._tagTries = window._tagTries || {});
+        const key = seatNumber + '|' + votedForName;
+        if ((tries[key] = (tries[key] || 0) + 1) <= 20) setTimeout(() => showVoteOnNameTag(seatNumber, votedForName, playerView), 300);
         return;
     }
 
@@ -2573,6 +2592,15 @@ function showRevealButton() {
 window._pillSelectedSeat = null;
 
 window.showVotePillOverlay = function(isRevote) {
+    // Right after a refresh the page does not know who it belongs to yet: wait for that, or
+    // the ballot would include the voter and forget a vote already locked in.
+    if (!currentUser || !currentUser.id || !currentUser.name || currentUser.name === 'New Player') {
+        clearTimeout(window._pillWait);
+        window._pillWait = setTimeout(() => {
+            if (['first-vote', 'second-vote'].includes(window._currentPhase || sessionStorage.getItem('currentPhase'))) window.showVotePillOverlay(isRevote);
+        }, 200);
+        return;
+    }
     // If player already has a selection pending (hasn't locked in yet),
     // don't rebuild the overlay — it would wipe their selection.
     if (window._pillSelectedSeat && !window.votePillLocked) {
@@ -2653,6 +2681,19 @@ function _buildPillOverlay(eligible, isRevote) {
     });
 
     overlay.style.display = 'flex';
+
+    // Already locked in before a refresh: show the vote that was cast, not a new ballot
+    const base = 'game/' + (isRevote ? 'secondVote' : 'firstVote');
+    Promise.all(['votes', 'locked'].map((k) => database.ref(base + '/' + k + '/' + currentUser.id).once('value')))
+        .then(([v, l]) => {
+            if (!v.val() || !l.val() || window.votePillLocked) return;
+            const pick = btnCont && btnCont.querySelector('button[data-seat="' + v.val() + '"]');
+            window._pillSelectedSeat = v.val();
+            window.votePillLocked = true;
+            if (lockBtn) lockBtn.disabled = true;
+            if (lockedMsg) lockedMsg.style.display = 'block';
+            svLocked('vote-pill-overlay', pick ? pick.textContent : 'Seat ' + v.val());
+        });
 }
 
 window.lockInPillVote = function() {
@@ -3859,6 +3900,14 @@ function generateVideoSeats() {
                 return;
             }
             
+            // Votes are kept by chair, so nobody changes chairs from the vote until it is settled.
+            // Someone without a chair (rejoining) can still sit down.
+            const _phaseNow = window._currentPhase || sessionStorage.getItem('currentPhase') || '';
+            if (currentUser.seat && ['first-vote', 'second-vote', 'circle-of-truth', 'end-game'].includes(_phaseNow)) {
+                svSay('You can change seats after the vote.');
+                return;
+            }
+
             // Allow seat selection during ANY phase (for rejoining players)
             console.log('Allowing seat selection');
             
@@ -3935,7 +3984,7 @@ function generateVideoSeats() {
             database.ref('players/' + currentUser.id).update({
                 name: trimmedName,
                 pronouns: trimmedPronouns,
-                lastActive: Date.now()
+                lastActive: firebase.database.ServerValue.TIMESTAMP
             }).then(() => {
                 console.log('✅ Firebase update successful!');
                 console.log('Verifying update by reading back from Firebase...');
@@ -3979,42 +4028,28 @@ function generateVideoSeats() {
     function claimSeat(seatNumber, playerName, pronouns) {
         console.log('Attempting to claim seat:', seatNumber, 'for player:', playerName);
         
-        // STEP 0: Clear any lingering video from previous seat (handles breakout return)
-        // Scan all video-N containers and remove any owned by this player's identity
-        const _myName = playerName;
-        for (let _s = 1; _s <= 24; _s++) {
-            if (_s === seatNumber) continue; // keep target seat
-            const _vd = document.getElementById('video-' + _s);
-            if (_vd && _vd.dataset.lkIdentity === _myName) {
-                _vd.querySelectorAll('.lk-video').forEach(v => { v.srcObject = null; v.remove(); });
-                delete _vd.dataset.lkIdentity;
-                console.log('📹 Pre-claim: cleared lingering video from seat', _s);
-            }
-        }
+        // One move at a time. If the player clicks another chair while moving, only the
+        // last one clicked counts.
+        if (window._claimBusy) { window._claimNext = [seatNumber, playerName, pronouns]; return; }
+        window._claimBusy = true;
+        const claimDone = () => {
+            window._claimBusy = false;
+            const next = window._claimNext;
+            window._claimNext = null;
+            if (next && next[0] !== currentUser.seat) claimSeat(...next);
+        };
 
-        // STEP 1: Clear old seat and WAIT for it
+        // STEP 1: Take the new chair. Only one person can win it, and until it is won
+        // the player keeps the chair they have.
         const oldSeat = currentUser.seat;
-        
-        const clearOldSeatPromise = oldSeat && oldSeat !== seatNumber
-            ? database.ref('game/seats/' + oldSeat).remove().then(() => {
-                console.log('✅ Cleared old seat:', oldSeat);
-            })
-            : Promise.resolve();
-        
-        clearOldSeatPromise.then(() => {
-            // STEP 2: Check if target seat is available
-            return database.ref('game/seats/' + seatNumber).once('value');
-        }).then((snapshot) => {
-            if (snapshot.val() && snapshot.val() !== currentUser.id) {
-                console.log('❌ Seat', seatNumber, 'taken by:', snapshot.val());
-                console.log('Current user:', currentUser.id);
+        const myId = currentUser.id;
+        database.ref('game/seats/' + seatNumber).transaction((cur) =>
+            (cur === null || cur === myId) ? myId : undefined
+        ).then((res) => {
+            if (!res.committed || res.snapshot.val() !== myId) {
                 svSay('This seat is already taken. Please choose another.');
                 return Promise.reject('Seat taken');
             }
-            
-            // STEP 3: Claim the seat FIRST
-            return database.ref('game/seats/' + seatNumber).set(currentUser.id);
-        }).then(() => {
             console.log('✅ Claimed seat:', seatNumber);
             
             // STEP 4: Update player data
@@ -4023,7 +4058,7 @@ function generateVideoSeats() {
                 pronouns: pronouns || '',
                 seat: seatNumber,
                 room: 'main',
-                lastActive: Date.now()
+                lastActive: firebase.database.ServerValue.TIMESTAMP
             });
         }).then(() => {
             // STEP 5: Update local state
@@ -4127,11 +4162,20 @@ function generateVideoSeats() {
             }
 
             // LiveKit handles video/audio automatically via the room watcher
+
+            // STEP 6: Let go of every other chair still in this player's name
+            return database.ref('game/seats').once('value').then((snap) => {
+                const held = snap.val() || {};
+                return Promise.all(Object.keys(held)
+                    .filter((n) => held[n] === myId && String(n) !== String(seatNumber))
+                    .map((n) => database.ref('game/seats/' + n).transaction((cur) =>
+                        (cur === myId || cur === null) ? null : undefined)));
+            });
         }).catch((error) => {
             if (error !== 'Seat taken') {
                 console.error('Error claiming seat:', error);
             }
-        });
+        }).then(claimDone);
     }
     // Expose claimSeat on window so preset auto-sit (player.html) can call it
     window.claimSeat = claimSeat;
@@ -4157,7 +4201,7 @@ function generateVideoSeats() {
         }
         // Update main host seat (seat-A)
         const _hostPlayer = Object.values(gameState.players || {}).find(
-            p => p.seat === 'A' || (p.isHost && !p.isProdMember)
+            p => p && p.seat === 'A'
         );
         if (_hostPlayer) {
             const _nameA = document.getElementById('name-A');
@@ -4166,20 +4210,7 @@ function generateVideoSeats() {
             // same as player seats do via updateSeatDisplay.
             const _currentPhase = window._currentPhase || (gameState && gameState.phase);
             const _overlayActive = (_currentPhase === 'night' || _currentPhase === 'breakfast');
-            // When a display swap is active, seat A shows the OTHER player (from seatB).
-            // The overlay must track THAT player's room, not _hostPlayer's room.
-            const _swH = window._activeDisplaySwap;
-            const _seatASwapInvolved = _swH && (String(_swH.seatA) === 'A' || String(_swH.seatB) === 'A');
-            let _seatADisplayPlayer = _hostPlayer; // who is SHOWN in seat A
-            if (_seatASwapInvolved) {
-                // Find the player who is DISPLAYED in seat A (the one from the other seat)
-                const _otherSeat = String(_swH.seatA) === 'A' ? _swH.seatB : _swH.seatA;
-                const _otherName = String(_swH.seatA) === 'A' ? _swH.nameB : _swH.nameA;
-                const _otherPlayer = Object.values(gameState.players || {}).find(
-                    p => p.name === _otherName || String(p.seat) === String(_otherSeat)
-                );
-                if (_otherPlayer) _seatADisplayPlayer = _otherPlayer;
-            }
+            const _seatADisplayPlayer = _hostPlayer;
             const _hostInBreakout = !_overlayActive &&
                 _seatADisplayPlayer.room && _seatADisplayPlayer.room !== 'main' && _seatADisplayPlayer.room !== 'waiting';
             const _hostRoomNames = {
@@ -4187,11 +4218,7 @@ function generateVideoSeats() {
                 'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym', 'turret': 'Turret'
             };
             if (_nameA) {
-                let _hostDisplayName = _hostPlayer.name || 'Host';
-                if (_seatASwapInvolved) {
-                    _hostDisplayName = String(_swH.seatA) === 'A' ? _swH.nameB : _swH.nameA;
-                }
-                _nameA.textContent = _hostDisplayName;
+                _nameA.textContent = _hostPlayer.name || 'Host';
             }
             if (_pronA) {
                 _pronA.textContent = _seatADisplayPlayer.pronouns || _hostPlayer.pronouns || '';
@@ -4207,9 +4234,7 @@ function generateVideoSeats() {
                         _overlayA.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;background:rgba(0,0,0,0.8);border-radius:50%;color:white;text-align:center;z-index:5;';
                         _videoA.appendChild(_overlayA);
                     }
-                    const _dispName = _seatASwapInvolved
-                        ? (String(_swH.seatA) === 'A' ? _swH.nameB : _swH.nameA)
-                        : (_hostPlayer.name || 'Host');
+                    const _dispName = _hostPlayer.name || 'Host';
                     _overlayA.innerHTML = '';
                     const _oA_name = document.createElement('div');
                     _oA_name.style.cssText = 'font-size:1.1rem;font-weight:bold;';
@@ -4237,40 +4262,18 @@ function generateVideoSeats() {
             if (!nameEl) return;
             // Find prod member in this seat (isProdMember=true; main host has isProdMember=false)
             const prodPlayer = Object.values(gameState.players || {}).find(
-                p => p.seat === letter && p.isProdMember
+                p => p && p.seat === letter
             );
             if (prodPlayer) {
-                // Respect display swap
-                const _swP = window._activeDisplaySwap;
-                let _pName = prodPlayer.name || letter;
-                if (_swP) {
-                    if (String(letter) === String(_swP.seatA)) _pName = _swP.nameB;
-                    else if (String(letter) === String(_swP.seatB)) _pName = _swP.nameA;
-                }
+                const _pName = prodPlayer.name || letter;
                 nameEl.textContent = _pName;
                 const pronEl = document.getElementById('pronouns-' + letter);
-                // Respect display swap for pronouns too
-                let _pPron = prodPlayer.pronouns || '';
-                if (_swP) {
-                    if (String(letter) === String(_swP.seatA)) _pPron = _swP.pronounsB || '';
-                    else if (String(letter) === String(_swP.seatB)) _pPron = _swP.pronounsA || '';
-                }
+                const _pPron = prodPlayer.pronouns || '';
                 if (pronEl) pronEl.textContent = _pPron;
                 // Show black overlay when prod seat's DISPLAYED player is in breakout
                 const _videoDiv = document.getElementById('video-' + letter);
                 if (_videoDiv) {
-                    // Find who is ACTUALLY displayed in this seat (may differ from prodPlayer after swap)
-                    const _swOv = window._activeDisplaySwap;
-                    let _displayedPlayer = prodPlayer;
-                    if (_swOv) {
-                        let _displayedName = null;
-                        if (String(letter) === String(_swOv.seatA)) _displayedName = _swOv.nameB;
-                        else if (String(letter) === String(_swOv.seatB)) _displayedName = _swOv.nameA;
-                        if (_displayedName) {
-                            const _dp = Object.values(gameState.players || {}).find(p => p.name === _displayedName);
-                            if (_dp) _displayedPlayer = _dp;
-                        }
-                    }
+                    const _displayedPlayer = prodPlayer;
                     const _inBreakout = !_prodOverlayActive &&
                         _displayedPlayer.room && _displayedPlayer.room !== 'main' && _displayedPlayer.room !== 'waiting';
                     let _overlay = _videoDiv.querySelector('.name-overlay');
@@ -5424,10 +5427,12 @@ function _doProdSeatLayout(snap) {
     const _memberByLetter = {};
     snap.forEach(child => {
         const p = child.val();
-        if (p && p.seat && FIXED_LETTERS.includes(p.seat) && p.status !== 'removed') {
-            _memberByLetter[p.seat] = p;
-        }
+        const at = p && _shownSeat(p.seat);
+        if (at && FIXED_LETTERS.includes(at) && p.status !== 'removed') _memberByLetter[at] = p;
     });
+    const _mainHost = (window._rawPlayers || {}).host;
+    if (_mainHost && FIXED_LETTERS.includes(_shownSeat(_mainHost.seat))) _memberByLetter[_shownSeat(_mainHost.seat)] = _mainHost;
+    window._layoutProdSeats = () => _doProdSeatLayout(snap);
 
     document.querySelectorAll('.prod-seat').forEach(el => {
         const _l = el.id.replace('seat-', '');
@@ -5481,13 +5486,8 @@ function _doProdSeatLayout(snap) {
         if (member) {
             seatEl.classList.remove('empty');
             seatEl.classList.add('active');
-            const _sw = window._activeDisplaySwap;
-            let _displayName = member.name || letter;
-            let _displayPron = member.pronouns || '';
-            if (_sw) {
-                if (String(letter) === String(_sw.seatA)) { _displayName = _sw.nameB; _displayPron = _sw.pronounsB; }
-                else if (String(letter) === String(_sw.seatB)) { _displayName = _sw.nameA; _displayPron = _sw.pronounsA; }
-            }
+            const _displayName = member.name || letter;
+            const _displayPron = member.pronouns || '';
             if (_nameEl) { _nameEl.textContent = _displayName; _nameEl.style.fontFamily = 'Arial, sans-serif'; _nameEl.style.fontSize = _nameFontSize(); _nameEl.style.color = '#fff'; }
             if (_pronEl) _pronEl.textContent = _displayPron;
             if (window.currentUser && window.currentUser.seat === letter && !seatEl._avControlsSetup) {
@@ -5964,21 +5964,6 @@ function _showSeatSwitchMenu(targetSeat, mouseX, mouseY) {
 
 // Watch for incoming seat switch requests
 function _setupSeatSwitchListener() {
-    // Watch for completed display swaps — applies to ALL tabs
-    database.ref('game/displaySwap').on('value', (snap) => {
-        const sw = snap.val();
-        if (!sw) return;
-        console.log('🔄 Display swap received:', sw.seatA, '↔', sw.seatB);
-        _applyDisplaySwap(sw.seatA, sw.seatB, sw.nameA, sw.nameB, sw.identityA, sw.identityB);
-        // Store swap state so _lkIdentityToSeat and name displays can respect it
-        window._activeDisplaySwap = {
-            seatA: sw.seatA, seatB: sw.seatB,
-            nameA: sw.nameA, nameB: sw.nameB,
-            pronounsA: sw.pronounsA || '', pronounsB: sw.pronounsB || '',
-            identityA: sw.identityA, identityB: sw.identityB
-        };
-    });
-
     database.ref('game/seatSwitch').on('value', (snap) => {
         const req = snap.val();
         if (!req) return;
@@ -6006,10 +5991,9 @@ function _setupSeatSwitchListener() {
             '<button id="switch-yes" style="background:linear-gradient(135deg,#1a5c1a,#2d8a2d);color:white;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-size:14px;font-weight:bold;">Yes, Switch</button>' +
             '<button id="switch-no" style="background:rgba(255,255,255,0.15);color:white;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-size:14px;">No Thanks</button>' +
             '</div></div>';
+        document.body.appendChild(overlay);
         document.getElementById('ss-from-name').textContent = req.fromName;
         document.getElementById('ss-from-seat').textContent = req.from;
-
-        document.body.appendChild(overlay);
 
         document.getElementById('switch-yes').onclick = () => {
             overlay.remove();
@@ -6031,127 +6015,17 @@ function _setupSeatSwitchListener() {
     });
 }
 
+// Two hosts trade the chairs they are shown in
 function _executeSeatSwap(seatA, seatB) {
-    console.log('🔄 Executing permanent seat swap:', seatA, '↔', seatB);
-
-    database.ref('players').once('value', (snap) => {
-        let playerA = null, playerB = null, keyA = null, keyB = null;
-        snap.forEach((child) => {
-            const p = child.val();
-            if (!p) return;
-            if (String(p.seat) === String(seatA)) { playerA = p; keyA = child.key; }
-            if (String(p.seat) === String(seatB)) { playerB = p; keyB = child.key; }
-        });
-        if (!playerA || !playerB) {
-            console.warn('🔄 Swap: could not find both players', {seatA, seatB, playerA, playerB});
-            return;
-        }
-
-        // Write displaySwap so all tabs update their DOM and video immediately.
-        // We do NOT change seat fields in Firebase — prod seat letters are permanent
-        // identity (FIXED_LETTERS=['B','C','D'] in _positionProdSeats), changing them
-        // causes prod seats to disappear. The swap is view-layer only.
-        database.ref('game/displaySwap').set({
-            seatA, seatB,
-            nameA: playerA.name || seatA,
-            nameB: playerB.name || seatB,
-            pronounsA: playerA.pronouns || '',
-            pronounsB: playerB.pronouns || '',
-            identityA: playerA.name,
-            identityB: playerB.name,
-            swappedAt: Date.now()
-        });
-        console.log('🔄 Display swap written — ' + seatA + '↔' + seatB);
+    database.ref('game/displaySwap').transaction((cur) => {
+        const view = Object.assign({}, cur && cur.view);
+        const ownerOf = (shown) => ['A', 'B', 'C', 'D'].find((l) => (view[l] || l) === shown);
+        const a = ownerOf(seatA), b = ownerOf(seatB);
+        view[a] = seatB;
+        view[b] = seatA;
+        Object.keys(view).forEach((l) => { if (view[l] === l) delete view[l]; });
+        return Object.keys(view).length ? { view, swappedAt: Date.now() } : null;
     });
-}
-
-
-
-// Apply a visual seat swap on this page — swaps names, AV buttons, and video feeds
-function _applyDisplaySwap(seatA, seatB, nameA, nameB, identityA, identityB) {
-    console.log('🔄 Applying visual swap:', seatA, '↔', seatB);
-
-    // Step 1: Swap name and pronouns labels
-    const nameElA = document.getElementById('name-' + seatA);
-    const nameElB = document.getElementById('name-' + seatB);
-    if (nameElA) nameElA.textContent = nameB;
-    if (nameElB) nameElB.textContent = nameA;
-    const pronElA = document.getElementById('pronouns-' + seatA);
-    const pronElB = document.getElementById('pronouns-' + seatB);
-    // Firebase will propagate the correct pronouns, but swap DOM immediately too
-    if (pronElA && pronElB) {
-        const _tmpPron = pronElA.textContent;
-        pronElA.textContent = pronElB.textContent;
-        pronElB.textContent = _tmpPron;
-    }
-
-    // Step 2: Update currentUser.seat so AV buttons target the swapped seat
-    // Note: Firebase seat field is NOT changed — only the local view is updated
-    const _cu = window.currentUser;
-    if (_cu) {
-        if (String(_cu.seat) === String(seatA)) {
-            _cu.seat = seatB;
-            sessionStorage.setItem('playerSeat', String(seatB));
-            console.log('🔄 My seat updated locally:', seatA, '→', seatB);
-        } else if (String(_cu.seat) === String(seatB)) {
-            _cu.seat = seatA;
-            sessionStorage.setItem('playerSeat', String(seatA));
-            console.log('🔄 My seat updated locally:', seatB, '→', seatA);
-        }
-    }
-
-    // Step 3 removed: AV buttons stay in their seat containers.
-    // setupAVControls(newSeat) is called below and handles show/hide correctly.
-
-    // Step 4: Swap video feeds
-    const room = window._lkRoom;
-    if (!room) return;
-
-    // Clear existing video from both seat containers
-    const _vContA = document.getElementById('video-' + seatA);
-    const _vContB = document.getElementById('video-' + seatB);
-    if (_vContA) _vContA.querySelectorAll('.lk-video, video').forEach(v => { v.srcObject = null; v.remove(); });
-    if (_vContB) _vContB.querySelectorAll('.lk-video, video').forEach(v => { v.srcObject = null; v.remove(); });
-
-    // Re-attach each participant's video to the swapped seat
-    const allParticipants = [...(room.remoteParticipants ? room.remoteParticipants.values() : [])];
-    if (room.localParticipant) allParticipants.push(room.localParticipant);
-
-    allParticipants.forEach((participant) => {
-        const identity = participant.identity;
-        const _baseId = identity.includes('~') ? identity.split('~')[0] : identity;
-        // Determine which seat this participant should NOW be in
-        let newSeat = null;
-        if (_baseId === identityA || identity === identityA) newSeat = seatB;
-        else if (_baseId === identityB || identity === identityB) newSeat = seatB === seatA ? seatB : seatA;
-        if (!newSeat) return;
-        // Correct the second case: identityB → seatA
-        if (_baseId === identityB || identity === identityB) newSeat = seatA;
-
-        const isLocal = participant === room.localParticipant;
-        participant.trackPublications.forEach((pub) => {
-            if (pub.kind !== LivekitClient.Track.Kind.Video) return;
-            if (!pub.track) return;
-            if (!isLocal && !pub.isSubscribed) return;
-            setTimeout(() => {
-                _lkAttachVideo(pub.track, newSeat, true, 0, isLocal);
-                console.log('🔄 Re-attached video for', identity, '→ seat', newSeat);
-            }, 200);
-        });
-    });
-
-    // Reset _avControlsSetup flags on all prod seat elements so setupAVControls
-    // fires once for the new seat after the swap
-    ['A','B','C','D'].forEach(l => {
-        const _sel = document.getElementById('seat-' + l);
-        if (_sel) _sel._avControlsSetup = false;
-    });
-
-    // Call setupAVControls for this user's new seat so buttons show correctly
-    const _cuSwap = window.currentUser;
-    if (_cuSwap && _cuSwap.seat && typeof window.setupAVControls === 'function') {
-        setTimeout(() => window.setupAVControls(_cuSwap.seat), 300);
-    }
 }
 
 
@@ -6196,6 +6070,45 @@ function _lkCurrentUser() {
 
 // Map a LiveKit participant identity to their seat number
 // Identity is the player's display name; we look it up in Firebase
+// Hosts can switch seats with each other. Their records never change; this list says whose
+// chair each host seat's owner is shown in, for example { A: 'B', B: 'A' }.
+window._seatView = {};
+function _shownSeat(seat) { return window._seatView[seat] || seat; }
+function _asShown(players) {
+    const out = {};
+    Object.entries(players || {}).forEach(([id, p]) => {
+        const to = p && _shownSeat(p.seat);
+        out[id] = p && to !== p.seat ? Object.assign({}, p, { seat: to }) : p;
+    });
+    return out;
+}
+// My own chair, if I am a host: where I am shown right now
+function _syncMyHostSeat() {
+    const cu = window.currentUser, all = window._rawPlayers || {};
+    if (!cu || (cu.role !== 'host' && !cu.isProdMember) || cu.isObserver) return;
+    const mine = all[String(cu.id).startsWith('prod-') ? cu.id : 'host'];
+    if (!mine || !['A', 'B', 'C', 'D'].includes(mine.seat)) return;
+    const to = _shownSeat(mine.seat);
+    if (cu.seat === to || !cu.seat) return;
+    cu.seat = to;
+    if (typeof window.setupAVControls === 'function') window.setupAVControls(to);
+}
+function _showSeatView(view) {
+    window._seatView = view || {};
+    if (!window._rawPlayers) return;
+    gameState.players = _asShown(window._rawPlayers);
+    _syncMyHostSeat();
+    ['A', 'B', 'C', 'D'].forEach((l) => {
+        _hideDisconnectIcon(l);
+        const el = document.getElementById('seat-' + l);
+        if (el) el._avControlsSetup = false;
+    });
+    if (typeof updatePlayerDisplay === 'function') updatePlayerDisplay();
+    if (window._layoutProdSeats) window._layoutProdSeats();
+    if (window._refreshAVIcons) window._refreshAVIcons();
+    if (window._lkSeatsChanged) window._lkSeatsChanged();
+}
+
 // Which player a video belongs to: by id, or by name for older connections
 function _lkPlayerFor(identity) {
     const parts = identity.split('~');
@@ -6210,14 +6123,6 @@ async function _lkIdentityToSeat(identity, isMainRoom, attempt) {
     // gameState.players is kept up-to-date by the players.on('value') listener.
     // Strip tab suffix (e.g. 'Hostie~abc123' → 'Hostie') before name matching
     const _baseName = identity.includes('~') ? identity.split('~')[0] : identity;
-
-    // If there's an active display swap, redirect video to the swapped seat
-    if (isMainRoom && window._activeDisplaySwap) {
-        const _sw = window._activeDisplaySwap;
-        if (_baseName === _sw.identityA || _baseName === _sw.nameA) return _sw.seatB;
-        if (_baseName === _sw.identityB || _baseName === _sw.nameB) return _sw.seatA;
-    }
-
 
     const _pid = identity.split('~')[2];
     if (_pid) {
@@ -6274,7 +6179,7 @@ async function _lkIdentityToSeat(identity, isMainRoom, attempt) {
                         _lkIdentityToSeat(identity, isMainRoom, attempt + 1).then(resolve);
                     }, 300);
                 } else {
-                    resolve(seat);
+                    resolve(isMainRoom ? _shownSeat(seat) : seat);
                 }
             });
     });
@@ -6342,7 +6247,11 @@ function _lkAttachVideo(track, seatNumber, isMainRoom, attempt, isLocal, identit
     container.style.borderRadius = '50%';
 
     container.appendChild(videoEl);
-    if (identity) container.dataset.lkIdentity = identity; // track who owns this seat
+    const _live = window._lkRoom;
+    const _whose = _live && [_live.localParticipant, ..._live.remoteParticipants.values()].find((p) =>
+        p && [...p.trackPublications.values()].some((t) => t.track === track));
+    const _owner = (_whose && _whose.identity) || identity;
+    if (_owner) container.dataset.lkIdentity = _owner; // track who owns this seat
     // Remove disconnect icon for this seat — video is live again
     if (isMainRoom) _hideDisconnectIcon(seatNumber);
     console.log('📹 Attached video to:', divId);
@@ -6394,15 +6303,43 @@ function _hideDisconnectIcon(seatNumber) {
     if (icon) { icon.remove(); console.log('🔌 Disconnect icon removed for seat', seatNumber); }
 }
 
+// One copy of each person's sound. Several events report the same microphone, and two
+// copies would play that person twice.
+function _lkPlaySound(track, identity) {
+    const playing = [...document.querySelectorAll('audio[data-lk]')].filter((e) => e.dataset.who === identity);
+    if (playing.some((e) => track.attachedElements.includes(e))) return;
+    playing.forEach((e) => { e.srcObject = null; e.remove(); });
+    const el = track.attach();
+    el.style.display = 'none';
+    el.setAttribute('data-lk', '1');
+    el.dataset.who = identity;
+    document.body.appendChild(el);
+}
+
 // Safety net: a seat can be redrawn while a camera is connecting, which wipes the picture.
 // Every few seconds, put back any camera that is on but not showing, and clear
 // "disconnected" marks from people who are back.
 const _lkMissing = {};
-setInterval(async () => {
+function _lkSync(now) {
     const room = window._lkRoom;
-    if (!room || room.state !== 'connected' || !window._lkGameRoom || window._activeDisplaySwap) return;
+    if (!room || room.state !== 'connected' || !window._lkGameRoom) return;
     const isMainRoom = window._lkGameRoom === 'main';
     const me = _lkCurrentUser();
+    // A chair only ever shows the person sitting in it
+    const seatOf = (id) => {
+        if (id === room.localParticipant.identity) return me && (isMainRoom ? me.seat : me.roomSeat);
+        const rec = _lkPlayerFor(id);
+        return rec ? (isMainRoom ? rec.seat : rec.roomSeat) : null;
+    };
+    document.querySelectorAll('[data-lk-identity]').forEach((box) => {
+        if (box.id.startsWith('room-video-') === isMainRoom) return;
+        const seat = box.id.replace(/^(room-)?video-/, '');
+        if (String(seatOf(box.dataset.lkIdentity)) !== seat) _lkDetachSeat(seat, isMainRoom);
+    });
+    document.querySelectorAll('.lk-video').forEach((v) => { // a picture nobody is named for
+        const box = v.parentElement;
+        if (box && !box.dataset.lkIdentity && box.id.startsWith('room-video-') !== isMainRoom) v.remove();
+    });
     for (const p of [room.localParticipant, ...room.remoteParticipants.values()]) {
         const local = p === room.localParticipant;
         let seat;
@@ -6417,13 +6354,24 @@ setInterval(async () => {
         const box = document.getElementById((isMainRoom ? 'video-' : 'room-video-') + seat);
         const pub = [...p.trackPublications.values()].find((t) => t.kind === LivekitClient.Track.Kind.Video);
         const id = p.identity;
+        // A picture left over from an earlier connection is black: only one fed by the
+        // current camera counts
+        const shown = box && box.querySelector('.lk-video');
+        if (shown && pub && pub.track && !pub.isMuted && !pub.track.attachedElements.includes(shown)) _lkDetachSeat(seat, isMainRoom);
         if (!box || !pub || !pub.track || pub.isMuted || box.querySelector('.lk-video')) { delete _lkMissing[id]; continue; }
         _lkMissing[id] = (_lkMissing[id] || 0) + 1;
-        if (_lkMissing[id] < 2) continue; // give the normal path time first
+        if (!now && _lkMissing[id] < 2) continue; // give the normal path time first
         delete _lkMissing[id];
         _lkAttachVideo(pub.track, seat, isMainRoom, 0, local, id);
     }
-}, 1500);
+}
+setInterval(_lkSync, 1500);
+// and right after anyone sits down, moves or leaves
+let _lkSyncSoon = 0;
+window._lkSeatsChanged = () => {
+    clearTimeout(_lkSyncSoon);
+    _lkSyncSoon = setTimeout(() => _lkSync(true), 250);
+};
 
 // Detach all video from a seat
 function _lkDetachSeat(seatNumber, isMainRoom) {
@@ -6499,7 +6447,8 @@ async function _lkJoinNow(gameRoom) {
 
     // A host page starts out as 'host' until it knows its own seat. Joining before that
     // means joining twice, and everyone sees them as disconnected in between.
-    if (user.role === 'host' && user.id === 'host' && String(user.seat) !== 'A') {
+    const _mainHostPage = user.role === 'host' && !user.isProdMember && !String(user.id || '').startsWith('prod-');
+    if (_mainHostPage && (!user.seat || (user.id !== 'host' && sessionStorage.getItem('prodLetter')))) {
         console.log('📹 Waiting for the host seat before joining');
         return; // the join loop tries again shortly
     }
@@ -6518,7 +6467,7 @@ async function _lkJoinNow(gameRoom) {
     }
 
     // Build identity first so we can start token fetch immediately
-    const _idForVideo = user.id || '';
+    const _idForVideo = _mainHostPage ? 'host' : (user.id || '');
     // The player's own id goes along, so two people with the same name never get mixed up
     const _lkIdentity = user.name + '~' + (window._lkTabSuffix || 'x') + '~' + _idForVideo;
     console.log('📹 Joining LiveKit room:', gameRoom, '| identity:', _lkIdentity);
@@ -6817,10 +6766,7 @@ async function _lkJoinNow(gameRoom) {
             // Subscribe to their tracks
             participant.on(LivekitClient.ParticipantEvent.TrackSubscribed, (track) => {
                 if (track.kind === LivekitClient.Track.Kind.Audio) {
-                    const audioEl = track.attach();
-                    audioEl.style.display = 'none';
-                    audioEl.setAttribute('data-lk', '1');
-                    document.body.appendChild(audioEl);
+                    _lkPlaySound(track, participant.identity);
                     console.log('🔊 Audio attached for:', participant.identity);
                     return;
                 }
@@ -6853,17 +6799,6 @@ async function _lkJoinNow(gameRoom) {
                     seat = isMainRoom ? p.seat : p.roomSeat;
                     _playerData = p;
                     if (seat) break;
-                }
-            }
-            // Respect active display swap — video is in the swapped seat, not Firebase seat
-            if (seat && isMainRoom && window._activeDisplaySwap) {
-                const _swD = window._activeDisplaySwap;
-                if (String(seat) === String(_swD.seatA) &&
-                    (_baseName === _swD.identityA || _baseName === _swD.nameA)) {
-                    seat = _swD.seatB;
-                } else if (String(seat) === String(_swD.seatB) &&
-                    (_baseName === _swD.identityB || _baseName === _swD.nameB)) {
-                    seat = _swD.seatA;
                 }
             }
             if (seat) {
@@ -6911,9 +6846,7 @@ async function _lkJoinNow(gameRoom) {
         room.on(LivekitClient.RoomEvent.TrackSubscribed, async (track, _pub, participant) => {
             if (track.kind === LivekitClient.Track.Kind.Audio) {
                 // Attach audio — creates an <audio> element and plays it
-                const audioEl = track.attach();
-                audioEl.style.display = 'none';
-                document.body.appendChild(audioEl);
+                _lkPlaySound(track, participant.identity);
                 console.log('🔊 Audio attached for:', participant.identity);
                 return;
             }
@@ -6951,10 +6884,7 @@ async function _lkJoinNow(gameRoom) {
             if (!seat) return;
             participant.trackPublications.forEach((pub) => {
                 if (pub.kind === LivekitClient.Track.Kind.Audio && pub.track && pub.isSubscribed) {
-                    const audioEl = pub.track.attach();
-                    audioEl.style.display = 'none';
-                    audioEl.setAttribute('data-lk', '1');
-                    document.body.appendChild(audioEl);
+                    _lkPlaySound(pub.track, participant.identity);
                     console.log('🔊 Audio attached for:', participant.identity);
                 }
                 if (pub.kind === LivekitClient.Track.Kind.Video && pub.track && pub.isSubscribed) {
@@ -7303,10 +7233,7 @@ async function _lkJoinNow(gameRoom) {
             participant.trackPublications.forEach((pub) => {
                 if (pub.kind === LivekitClient.Track.Kind.Audio) {
                     if (pub.track && pub.isSubscribed) {
-                        const audioEl = pub.track.attach();
-                        audioEl.style.display = 'none';
-                        audioEl.setAttribute('data-lk', '1');
-                        document.body.appendChild(audioEl);
+                        _lkPlaySound(pub.track, participant.identity);
                         console.log('🔊 Audio attached (already connected):', participant.identity);
                     }
                     // else will arrive via TrackSubscribed
@@ -7435,7 +7362,7 @@ window.exitBreakfast = function() {
         }
 
         // Skip for host — host has its own watcher above
-        if (user && user.role === 'host') return;
+        if (user && (user.role === 'host' || user.role === 'observer')) return;
 
         database.ref('players/' + uid + '/room').on('value', (snap) => {
             const room  = snap.val();
@@ -7512,7 +7439,7 @@ window.exitBreakfast = function() {
 (function setupHostLiveKitWatcher() {
     const trySetup = () => {
         const user = _lkCurrentUser();
-        const isPlaceholder = !user || !user.name || user.role !== 'host'
+        const isPlaceholder = !user || !user.name || !['host', 'observer'].includes(user.role)
             || ['New Host', 'New Player', 'Host'].includes(user.name);
         if (isPlaceholder) {
             setTimeout(trySetup, 300);
@@ -7572,6 +7499,7 @@ window._refreshAVIcons = function() {
             if ((p.isHost || p.isProdMember) && typeof s === 'number') {
                 s = p.isHost ? 'A' : (p.prodLetter || s);
             }
+            s = _shownSeat(s);
             micState[s] = !!p.audioMuted;
             camState[s] = !!p.videoMuted;
             if (myId && (child.key === myId || p.id === myId)) mySeats[s] = true;
@@ -7678,6 +7606,7 @@ window.setupAVControls = function(seatNumber) {
             if ((p.isHost || p.isProdMember) && typeof s === 'number') {
                 s = p.isHost ? 'A' : (p.prodLetter || s);
             }
+            s = _shownSeat(s);
             micState[s] = !!p.audioMuted;
             camState[s] = !!p.videoMuted;
             // Also mark any additional seats this user owns (e.g. room seat)

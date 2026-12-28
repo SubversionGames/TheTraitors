@@ -571,7 +571,7 @@
                     window.currentUser.room = existingPlayer.room || initialRoom;
                     
                     // Update timestamp (and name/pronouns if preset overrides)
-                    const _frUpdates = { lastActive: now, status: 'active' };
+                    const _frUpdates = { lastActive: firebase.database.ServerValue.TIMESTAMP, status: 'active' };
                     if (_frHasPreset) {
                         _frUpdates.name     = _frPresetName;
                         _frUpdates.pronouns = _frPresetPronouns;
@@ -737,7 +737,7 @@
                         status: 'active',
                         isHost: false,
                         joinedAt: Date.now(),
-                        lastActive: Date.now()
+                        lastActive: firebase.database.ServerValue.TIMESTAMP
                     };
 
                     // Populate currentUser immediately so the rest of page load
@@ -810,20 +810,60 @@
         // Heartbeat to show we're active
         // Set immediately when joining
         if (window.currentUser && window.currentUser.id) {
-            database.ref('players/' + window.currentUser.id + '/lastActive').set(Date.now());
+            database.ref('players/' + window.currentUser.id + '/lastActive').set(firebase.database.ServerValue.TIMESTAMP);
         }
         
         // Then update every 10 seconds
         setInterval(() => {
             if (window.currentUser && window.currentUser.id) {
-                database.ref('players/' + window.currentUser.id + '/lastActive').set(Date.now());
+                database.ref('players/' + window.currentUser.id + '/lastActive').set(firebase.database.ServerValue.TIMESTAMP);
             }
         }, 10000); // Update every 10 seconds (changed from 30 seconds)
+
+        // If this player was dropped while their page was asleep or offline, put them
+        // back exactly as they were: name, pronouns and chair.
+        let _lastGood = null, _comingBack = false;
+        async function _checkStillHere() {
+            const cu = window.currentUser;
+            if (!cu || !cu.id || _comingBack) return;
+            const rec = (await database.ref('players/' + cu.id).once('value')).val();
+            if (rec && rec.name) { _lastGood = rec; return; }
+            if (!_lastGood || _lastGood.name === 'New Player') return;
+            _comingBack = true;
+            try {
+                const back = _lastGood;
+                const phase = (await database.ref('game/phase').once('value')).val() || '';
+                const away = phase === 'night' || phase === 'breakfast';
+                let seat = away ? null : (back.seat || null);
+                if (seat) {
+                    const claim = async (n) => {
+                        const r = await database.ref('game/seats/' + n).transaction((cur) =>
+                            (cur === null || cur === cu.id) ? cu.id : undefined);
+                        return r.committed && r.snapshot.val() === cu.id;
+                    };
+                    if (!await claim(seat)) { // someone sat there meanwhile: take the next free chair
+                        seat = null;
+                        const limit = (await database.ref('game/roomLimits/main').once('value')).val() || 24;
+                        for (let n = 1; n <= limit && !seat; n++) if (await claim(n)) seat = n;
+                    }
+                }
+                await database.ref('players/' + cu.id).update({
+                    id: cu.id, name: back.name, pronouns: back.pronouns || '', isHost: false, status: 'active',
+                    seat, room: away ? 'waiting' : 'main', roomSeat: null,
+                    audioMuted: back.audioMuted || null, videoMuted: back.videoMuted || null,
+                    role: back.role || null, endGameRole: back.endGameRole || null,
+                    lastActive: firebase.database.ServerValue.TIMESTAMP
+                });
+                cu.name = back.name; cu.pronouns = back.pronouns || ''; cu.seat = seat;
+                if (seat && typeof window.setupAVControls === 'function') window.setupAVControls(seat);
+            } finally { _comingBack = false; }
+        }
+        setInterval(() => _checkStillHere().catch(() => {}), 5000);
 
         // Helper to update lastActive immediately
         function updateLastActive() {
             if (window.currentUser && window.currentUser.id) {
-                database.ref('players/' + window.currentUser.id + '/lastActive').set(Date.now());
+                database.ref('players/' + window.currentUser.id + '/lastActive').set(firebase.database.ServerValue.TIMESTAMP);
             }
         }
 
@@ -2263,10 +2303,32 @@
             svLocked('smoke-vote-overlay', mySmokeVote === 'end' ? 'End The Game' : 'Banish');
         }
 
-        database.ref('game/endGame/smokeVote').on('value', (snapshot) => {
+        // Right after a refresh the page does not know who it belongs to yet. Ballots wait for that.
+        function _knowsMe() {
+            const cu = window.currentUser;
+            return !!(cu && cu.id && cu.name && cu.name !== 'New Player');
+        }
+
+        let _smokeLatest = null;
+        const _smokeChanged = (snapshot) => {
+            _smokeLatest = snapshot;
             const data = snapshot.val();
+            if (data && data.active && !_knowsMe()) {
+                setTimeout(() => { if (_smokeLatest === snapshot) _smokeChanged(snapshot); }, 200);
+                return;
+            }
             const overlay = document.getElementById('smoke-vote-overlay');
             if (!overlay) return;
+            // Already locked in before a refresh: show the vote that was cast, not a new ballot
+            const mine = data && data.active && data.locked && data.locked[currentUser.id] && data.votes && data.votes[currentUser.id];
+            if (mine && !smokeVoteLocked) {
+                mySmokeVote = mine;
+                smokeVoteLocked = true;
+                overlay.style.display = 'flex';
+                document.getElementById('smoke-vote-locked-msg').style.display = 'block';
+                document.getElementById('smoke-lock-btn').disabled = true;
+                svLocked('smoke-vote-overlay', mine === 'end' ? 'End The Game' : 'Banish');
+            }
             if (data && data.active && !smokeVoteLocked) { overlay.style.display = 'flex'; }
             if (data && data.revealActive) { overlay.style.display = 'none'; }
             if (data && data.revealActive) {
@@ -2286,7 +2348,8 @@
                 const btn = document.getElementById('endgame-smoke-reveal-btn');
                 if (btn) btn.style.display = 'none';
             }
-        });
+        };
+        database.ref('game/endGame/smokeVote').on('value', _smokeChanged);
 
         function performSmokeReveal() {
             const btn = document.getElementById('endgame-smoke-reveal-btn');
@@ -2317,14 +2380,45 @@
 
         function listenEndGameBanishVote(voteKey) {
             let pillsPopulated = false;
-            database.ref('game/endGame/' + voteKey).on('value', (snap) => {
+            let latest = null;
+            const changed = (snap) => {
+                latest = snap;
                 const data    = snap.val();
+                if (data && data.active && !_knowsMe()) {
+                    setTimeout(() => { if (latest === snap) changed(snap); }, 200);
+                    return;
+                }
+                // The two banishment votes share one screen. The one that is not running must
+                // not clear the ballot of the one that is.
+                if ((!data || !data.active) && banishmentVoteTieKey && banishmentVoteTieKey !== voteKey) {
+                    banishmentVoteLocked[voteKey] = false;
+                    pillsPopulated = false;
+                    return;
+                }
                 const overlay = document.getElementById('banishment-vote-overlay');
                 if (!overlay) return;
+
+                // Already locked in before a refresh: show the vote that was cast, not a new ballot
+                const mine = data && data.active && !data.revealed && data.locked && data.locked[currentUser.id] && data.votes && data.votes[currentUser.id];
+                if (mine && !banishmentVoteLocked[voteKey]) {
+                    banishmentVoteLocked[voteKey] = true;
+                    banishmentVoteTieKey = voteKey;
+                    myBanishmentVote = String(mine);
+                    overlay.style.display = 'flex';
+                    document.getElementById('banishment-lock-btn').disabled = true;
+                    document.getElementById('banishment-locked-msg').style.display = 'block';
+                    database.ref('players').once('value', (s) => {
+                        const who = Object.values(s.val() || {}).find((x) => x && String(x.seat) === String(mine));
+                        if (banishmentVoteLocked[voteKey]) svLocked('banishment-vote-overlay', who ? who.name : 'Seat ' + mine);
+                    });
+                }
 
                 if (data && data.active && !data.revealed && !banishmentVoteLocked[voteKey]) {
                     banishmentVoteTieKey   = voteKey;
                     overlay.style.display  = 'flex';
+                    // This runs again each time anyone votes. Only a new ballot starts blank;
+                    // a pick that is not locked yet stays picked.
+                    if (!pillsPopulated) {
                     svLocked('banishment-vote-overlay', '');
                     const msg = document.getElementById('banishment-locked-msg');
                     if (msg) {
@@ -2337,7 +2431,6 @@
                     const lockBtn = document.getElementById('banishment-lock-btn');
                     if (lockBtn) lockBtn.disabled = true;
 
-                    if (!pillsPopulated) {
                         pillsPopulated = true;
                         const pills  = document.getElementById('banishment-player-pills');
                         const header = document.getElementById('banishment-overlay-header');
@@ -2398,8 +2491,10 @@
                     }
                     const revBtn  = document.getElementById('endgame-banish-reveal-btn');
                     if (revBtn)  revBtn.style.display = 'none';
+                    banishmentVoteTieKey = null;
                 }
-            });
+            };
+            database.ref('game/endGame/' + voteKey).on('value', changed);
         }
 
         function _addBanishPill(pills, player, voteKey) {
@@ -2766,7 +2861,7 @@
                     name: trimmedName,
                     pronouns: trimmedPronouns,
                     room: currentUser.room, // Keep the room they were assigned (main or waiting based on phase)
-                    lastActive: Date.now()
+                    lastActive: firebase.database.ServerValue.TIMESTAMP
                 };
                 
                 console.log('Updating Firebase at path: players/' + currentUser.id);

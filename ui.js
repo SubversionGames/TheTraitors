@@ -308,7 +308,7 @@
         const s = space();
         let from = s.m === 'phone' ? 4 : s.left;
         if (s.m !== 'phone') {
-            ['raise-hand-btn', 'breakout-room-label'].forEach((id) => {
+            ['raise-hand-btn', 'obs-mic-btn', 'breakout-room-label'].forEach((id) => {
                 const e = $(id);
                 if (!shown(e)) return;
                 const r = e.getBoundingClientRect();
@@ -608,7 +608,7 @@
         setInterval(sweep, 900);
         setInterval(title, 2500);
         const parts = new MutationObserver(title);
-        ['raise-hand-btn', 'breakout-room-label', 'timer-phase-display'].forEach((id) => { const e = $(id); if (e) parts.observe(e, { attributes: true, attributeFilter: ['style'] }); });
+        ['raise-hand-btn', 'obs-mic-btn', 'breakout-room-label', 'timer-phase-display'].forEach((id) => { const e = $(id); if (e) parts.observe(e, { attributes: true, attributeFilter: ['style'] }); });
         soon();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

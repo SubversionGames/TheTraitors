@@ -1793,3 +1793,8 @@ html[data-ui="phone"] .phone-only { display: inline; }
 #role-assign-picker .window-bar { bottom: -28px; margin: 14px -32px -28px; }
 html:not([data-ui="desk"]) #role-assign-picker .window-bar { bottom: -16px; margin: 12px -16px -16px; }
 .timer-toggle:disabled[data-why]::after, [onclick="cancelTimer()"]:disabled[data-why]::after { display: none; }
+/* Observers (production without a seat): their microphone button has its own corner */
+#obs-mic-btn { position: fixed; z-index: 1500; padding: 0; border: none; border-radius: 50%; background: rgba(0,0,0,0.6); color: #fff; cursor: pointer; width: 72px; height: 72px; left: calc(max(110px, 12vw) + 14px); top: 10px; }
+html.ui-in-room[data-ui="desk"] #obs-mic-btn { left: 14px; top: auto; bottom: 14px; }
+html[data-ui="phone"] #obs-mic-btn { width: 48px; height: 48px; left: auto; right: 6px; top: 6px; }
+html[data-ui="wide"] #obs-mic-btn { width: 50px; height: 50px; left: 28px; top: auto; bottom: 6px; }

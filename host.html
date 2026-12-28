@@ -29,10 +29,8 @@
 
 
     <!-- Floating mic button for SVTr3Prod observers (no seat = no seat mic button) -->
-    <div id="obs-mic-btn" onclick="window.toggleMic && window.toggleMic()"
-         title="Toggle Microphone (M)"
-         style="display:none; position:fixed; top:30px; z-index:1500; cursor:pointer;
-                width:80px; height:80px; transition:filter 0.2s;">
+    <button type="button" id="obs-mic-btn" onclick="window.toggleMic && window.toggleMic()"
+         title="Toggle Microphone (M)" aria-label="Microphone (M)" style="display:none;">
         <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg"
              style="width:100%;height:100%;overflow:visible;">
             <circle cx="40" cy="40" r="38" fill="rgba(255,255,255,0.15)"
@@ -52,7 +50,7 @@
                 <textPath href="#obsMicBotArc" startOffset="50%" text-anchor="middle" dy="-3">ON/OFF</textPath>
             </text>
         </svg>
-    </div>
+    </button>
 
     <main class="game-interface">
         <h1 class="sr-only">Subversion: The Traitors, Host</h1>
@@ -724,7 +722,7 @@
                     window.currentUser.room    = 'main';
                     window.currentUser.seat    = null;
                     database.ref('players/' + _obsExisting).update({
-                        lastActive: Date.now(), status: 'active', room: 'main', id: _obsExisting
+                        lastActive: firebase.database.ServerValue.TIMESTAMP, status: 'active', room: 'main', id: _obsExisting
                     });
                     // Restore floating mic button, read muted state from Firebase
                     database.ref('players/' + _obsExisting + '/audioMuted').once('value', (ms) => {
@@ -788,7 +786,7 @@
                 const _pronEl = document.getElementById('pronouns-A');
                 if (_pronEl && existingHost.pronouns) _pronEl.textContent = existingHost.pronouns;
                 document.getElementById('host-name-pronouns-modal').classList.remove('visible');
-                database.ref('players/host').update({ lastActive: Date.now(), status: 'active' });
+                database.ref('players/host').update({ lastActive: firebase.database.ServerValue.TIMESTAMP, status: 'active' });
                 document.body.classList.remove('player-loading');
                 document.body.classList.add('player-ready');
                 if (typeof window.setupAVControls === 'function') {
@@ -846,7 +844,7 @@
                         status: 'active',
                         isHost: true,
                         tabId: _myTabId,
-                        lastActive: Date.now(),
+                        lastActive: firebase.database.ServerValue.TIMESTAMP,
                         audioMuted: false,
                         videoMuted: false,
                     });
@@ -897,18 +895,8 @@
         function _showObserverMicBtn(startMuted) {
             const btn = document.getElementById('obs-mic-btn');
             if (!btn) return;
-            // Position same as raise-hand-btn would be
-            const _isMob = window.innerWidth <= 600;
-            const leftSectionWidth = window.innerWidth * (_isMob ? 0.06 : 0.12);
-            btn.style.left = (leftSectionWidth + (_isMob ? 6 : 12)) + 'px';
             btn.style.display = 'block';
             btn.classList.toggle('av-muted', !!startMuted);
-            // Reposition on window resize
-            window.addEventListener('resize', () => {
-                const _m = window.innerWidth <= 600;
-                const _lw = window.innerWidth * (_m ? 0.06 : 0.12);
-                btn.style.left = (_lw + (_m ? 6 : 12)) + 'px';
-            }, { passive: true });
         }
         window._showObserverMicBtn = _showObserverMicBtn;
 
@@ -917,7 +905,7 @@
             database.ref('players').orderByChild('isProdMember').equalTo(true)
                 .once('value', (snap) => {
                     const _takenLetters = [];
-                    const _now = Date.now();
+                    const _now = Date.now() + (window.serverClockGap || 0);
                     snap.forEach(child => {
                         const _p = child.val();
                         if (!_p || !_p.seat || !['B','C','D'].includes(_p.seat)) return;
@@ -1009,7 +997,7 @@
                     isProdMember: true,
                     tabId:        _prodTabId,
                     joinedAt:     Date.now(),
-                    lastActive:   Date.now()
+                    lastActive:   firebase.database.ServerValue.TIMESTAMP
                 });
                 // Update prodSeats with member name for display in Production tab
                 database.ref('prodSeats/' + letter).update({ claimed: true, name: name });
@@ -1032,7 +1020,7 @@
                 // Periodic heartbeat to prevent inactivity removal
                 window._prodHeartbeat = setInterval(() => {
                     if (database && prodId) {
-                        database.ref('players/' + prodId + '/lastActive').set(Date.now());
+                        database.ref('players/' + prodId + '/lastActive').set(firebase.database.ServerValue.TIMESTAMP);
                     }
                 }, 15000); // Every 15 seconds
                 console.log('🎬 Registered as prod member:', name, '| Seat:', letter);
@@ -1081,7 +1069,7 @@
                     tabId: _obsTabId,
                     audioMuted: true,
                     videoMuted: false,
-                    lastActive: Date.now()
+                    lastActive: firebase.database.ServerValue.TIMESTAMP
                 }).then(() => {
                     console.log('🎬 Prod observer registered (muted):', trimmedName);
                     window.currentUser = window.currentUser || {};
@@ -1436,11 +1424,14 @@
             }
         });
 
+        let serverClockGap = 0;
+        database.ref('.info/serverTimeOffset').on('value', (s) => { serverClockGap = s.val() || 0; window.serverClockGap = serverClockGap; });
+
         // Clean up inactive players every 30 seconds
         setInterval(() => {
             database.ref('players').once('value', (snapshot) => {
-                const now = Date.now();
-                const inactiveThreshold = 30 * 1000; // 30 seconds
+                const now = Date.now() + serverClockGap; // everyone is timed by the server's clock
+                const inactiveThreshold = 60 * 1000; // a short dropout never costs a player their place
                 
                 snapshot.forEach((child) => {
                     if (child.key === 'host') return; // Never remove main host
@@ -1451,9 +1442,10 @@
                         console.log('Removing inactive player:', player.name, 'Last active:', new Date(player.lastActive));
                         
                         // Clear their seat if they have one
-                        if (player.seat) {
-                            database.ref('game/seats/' + player.seat).remove();
-                        }
+                        const letGo = (path) => database.ref(path).transaction((cur) =>
+                            (cur === child.key || cur === null) ? null : undefined); // only if it is still theirs
+                        if (player.seat) letGo('game/seats/' + player.seat);
+                        if (player.roomSeat && player.room) letGo('game/roomSeats/' + player.room + '/' + player.roomSeat);
                         
                         // Remove the player
                         database.ref('players/' + child.key).remove();
@@ -5136,7 +5128,7 @@ function cancelTimer() {
                     // Clear all game data
                     const updates = {};
                     updates['game/phase'] = 'lobby';
-                    window._activeDisplaySwap = null;
+                    window._seatView = {};
                     updates['game/started'] = false;
                     updates['game/timer'] = null;
                     updates['game/firstVote'] = null;
