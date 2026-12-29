@@ -881,6 +881,8 @@
                 });
                 cu.name = back.name; cu.pronouns = back.pronouns || ''; cu.seat = seat;
                 document.getElementById('name-pronouns-modal').classList.remove('visible');
+                window.awaitingNameEntry = false; // no name to type any more, or every chair stays hidden
+                preventSeatsWhileWaiting();
                 if (seat && typeof window.setupAVControls === 'function') window.setupAVControls(seat);
             } finally { _comingBack = false; }
         }
