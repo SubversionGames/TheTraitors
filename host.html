@@ -323,12 +323,6 @@
                                     <input type="number" id="limit-gym" value="5" min="1" style="width: 50px; text-align: center; margin: 0 5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; color: white; padding: 5px;">
                                     <button onclick="adjustLimit('gym', 1)" class="limit-btn" aria-label="More seats, Gym">+</button>
                                 </div>
-                                <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                                    <label for="limit-turret" style="flex: 1;">Turret:</label>
-                                    <button onclick="adjustLimit('turret', -1)" class="limit-btn" aria-label="Fewer seats, Turret">−</button>
-                                    <input type="number" id="limit-turret" value="5" min="1" style="width: 50px; text-align: center; margin: 0 5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 5px; color: white; padding: 5px;">
-                                    <button onclick="adjustLimit('turret', 1)" class="limit-btn" aria-label="More seats, Turret">+</button>
-                                </div>
                                 <button onclick="saveRoomLimits()" class="control-button primary" style="width: 100%; margin-top: 15px;">
                                     Save Room Limits
                                 </button>
@@ -585,7 +579,7 @@
         </div>
     </div>
 
-    <!-- Select Player Modal (for Circle of Truth, Turret, etc.) -->
+    <!-- Select Player Modal (for Circle of Truth, etc.) -->
     <div class="modal" id="select-player-modal">
         <div class="modal-content">
             <h2 id="select-player-title">Select Player</h2>
@@ -681,7 +675,6 @@
 
         // Listener initialization flags -- MUST be at top
         let waitingRoomListenerInitialized = false;
-        let turretListenerInitialized = false;
         let roomListenerInitialized = false;
 
         // Auth is handled server-side via Firebase custom claims (see the
@@ -4165,7 +4158,7 @@ function cancelTimer() {
                 gym: parseInt(document.getElementById('limit-gym').value)
             };
             
-            database.ref('game/roomLimits').update(limits); // update keeps the Turret's own limit
+            database.ref('game/roomLimits').update(limits);
             console.log('Room limits saved:', limits);
         }
 
@@ -4305,7 +4298,7 @@ function cancelTimer() {
             // Update room indicator display
             const roomNames = { 'main': 'Roundtable', 'kitchen': 'Kitchen',
                 'library': 'Library', 'living': 'Living Room', 'courtyard': 'Courtyard',
-                'bathroom': 'Bathroom', 'gym': 'Gym', 'turret': 'The Turret' };
+                'bathroom': 'Bathroom', 'gym': 'Gym' };
             const currentRoomEl = document.getElementById('host-current-room');
             if (currentRoomEl) currentRoomEl.textContent = roomNames[roomId] || roomId;
             if (roomId === 'main') {
@@ -4322,13 +4315,13 @@ function cancelTimer() {
         }
         window.joinMyRoom = joinMyRoom;
 
-        function hostJoinRoom(roomId) { window.hostCurrentRoom = roomId; updateHostRoomDisplay(); database.ref('players/host/room').set(roomId); const roomNames = { 'main': 'Roundtable', 'kitchen': 'Kitchen', 'library': 'Library', 'living': 'Living Room', 'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym', 'turret': 'The Turret' }; const currentRoomEl = document.getElementById('host-current-room'); if (currentRoomEl) currentRoomEl.textContent = roomNames[roomId] || roomId; if (roomId === 'main') { if (typeof window.hideRoomOverlay === 'function') window.hideRoomOverlay(); } else { database.ref('game/roomLimits/' + roomId).once('value', (snap) => { const limit = window.roomLimitFor(roomId, snap.val()); if (typeof window.showRoomOverlay === 'function') { window.showRoomOverlay(roomId, limit); setTimeout(() => repopulateHostRoomSeats(roomId), 100); } }); } }
+        function hostJoinRoom(roomId) { window.hostCurrentRoom = roomId; updateHostRoomDisplay(); database.ref('players/host/room').set(roomId); const roomNames = { 'main': 'Roundtable', 'kitchen': 'Kitchen', 'library': 'Library', 'living': 'Living Room', 'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym' }; const currentRoomEl = document.getElementById('host-current-room'); if (currentRoomEl) currentRoomEl.textContent = roomNames[roomId] || roomId; if (roomId === 'main') { if (typeof window.hideRoomOverlay === 'function') window.hideRoomOverlay(); } else { database.ref('game/roomLimits/' + roomId).once('value', (snap) => { const limit = window.roomLimitFor(roomId, snap.val()); if (typeof window.showRoomOverlay === 'function') { window.showRoomOverlay(roomId, limit); setTimeout(() => repopulateHostRoomSeats(roomId), 100); } }); } }
 
         function updateHostRoomDisplay() {
             // Use window.hostCurrentRoom as source of truth — it's set by
             // hostJoinRoom() on every room change, no Firebase round-trip needed.
             // Falls back to Firebase read on first call before any room change.
-            const rooms = ['main', 'kitchen', 'library', 'living', 'courtyard', 'bathroom', 'gym', 'turret'];
+            const rooms = ['main', 'kitchen', 'library', 'living', 'courtyard', 'bathroom', 'gym'];
             const currentRoom = window.hostCurrentRoom || 'main';
             rooms.forEach(room => {
                 const roomItem = document.getElementById(`host-room-item-${room}`);
@@ -4356,34 +4349,6 @@ function cancelTimer() {
             updateHostRoomDisplay();
         });
 
-        // Clear turret
-        function clearTurret() {
-            svAsk('Clear The Turret', 'Send all players in the Turret back to the Waiting Room?', 'Send Back', () => {
-                database.ref('players').once('value', (snapshot) => {
-                    snapshot.forEach((childSnapshot) => {
-                        const player = childSnapshot.val();
-                        if (player.room === 'turret' && !player.isHost) {
-                            database.ref('players/' + childSnapshot.key + '/room').set('waiting');
-                            database.ref('players/' + childSnapshot.key + '/invitedTo').remove();
-                        }
-                    });
-                    svSay('All players sent to Waiting Room');
-                });
-            });
-        }
-
-        function sendTurretPlayersToWaiting() {
-            showConfirmation('Return Traitors to Waiting Room','Send all players in the Turret back to the waiting room?','Send to Waiting', () => {
-                database.ref('game/turretDismissed').set(svNow());
-                database.ref('players').once('value', (snapshot) => {
-                    snapshot.forEach((child) => { const player = child.val(); if (player.room === 'turret' && !player.isHost) { database.ref('players/' + child.key).update({ room:'waiting', seat:null, roomSeat:null, invitedTo:null }); if (player.seat) { database.ref('game/seats/' + player.seat).remove(); } } });
-                    window.hostCurrentRoom = 'main';
-                    if (typeof window.hideRoomOverlay === 'function') window.hideRoomOverlay();
-                    console.log('✅ All Turret players sent to waiting room — host overlay closed');
-                });
-            });
-        }
-        
         // ============================================
         // WAITING ROOM MANAGEMENT
         // ============================================
@@ -4475,7 +4440,7 @@ function cancelTimer() {
             if (!invitationClearListenerSetup) {
                 database.ref('players').on('child_changed', (snapshot) => {
                     const player = snapshot.val();
-                    if (player.seat && player.invitedTo && player.invitedTo !== 'turret') {
+                    if (player.seat && player.invitedTo) {
                         database.ref('players/' + snapshot.key + '/invitedTo').remove();
                     }
                 });
@@ -4696,7 +4661,7 @@ function cancelTimer() {
             if (!roomListenerInitialized) {
                 roomListenerInitialized = true;
                 
-                const rooms = ['main', 'kitchen', 'library', 'living', 'courtyard', 'bathroom', 'gym', 'turret'];
+                const rooms = ['main', 'kitchen', 'library', 'living', 'courtyard', 'bathroom', 'gym'];
                 
                 database.ref('players').on('value', (snapshot) => {
                     // Count players per room
@@ -5003,7 +4968,7 @@ function cancelTimer() {
                     database.ref('game/revealedVoteDisplay').remove();
                     database.ref('game/autoVoteDisplay').remove();
                     
-                    // Keep room limits (include turret)
+                    // Keep room limits
                     updates['game/roomLimits'] = {
                         main: 24,
                         kitchen: 5,
@@ -5011,8 +4976,7 @@ function cancelTimer() {
                         living: 5,
                         courtyard: 5,
                         bathroom: 3,
-                        gym: 5,
-                        turret: 5
+                        gym: 5
                     };
                     
                     // Reset all players (keep them but clear their state)

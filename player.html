@@ -218,7 +218,7 @@
     <!-- Night Overlay -->
     <div class="overlay-screen night-overlay" id="night-overlay" role="region" aria-label="Night">
         <div class="overlay-message">
-            The Traitors Are Meeting In The Turret...
+            The Traitors Are Meeting...
         </div>
     </div>
 
@@ -850,7 +850,7 @@
                 if (rec.status !== 'active') database.ref('players/' + cu.id).update({ id: cu.id, status: 'active', isHost: false });
                 if (rec.name !== 'New Player') sessionStorage.setItem('lastGood', JSON.stringify({ at: Date.now(), rec: Object.assign({}, rec, { id: cu.id }) }));
                 // In a side room without a chair (a refresh in the middle of moving): take one
-                if (rec.room && !['main', 'waiting', 'turret'].includes(rec.room) && !rec.roomSeat) _ensureRoomSeat(rec.room);
+                if (rec.room && !['main', 'waiting'].includes(rec.room) && !rec.roomSeat) _ensureRoomSeat(rec.room);
                 return;
             }
             if (!_lastGood || _lastGood.name === 'New Player') return;
@@ -950,7 +950,7 @@
             if (!cu || !cu.id || _comingBack || window._movingRooms) { _sideOff = 0; return; }
             const [rooms, rec] = (await Promise.all([database.ref('game/roomSeats').once('value'),
                 database.ref('players/' + cu.id).once('value')])).map((s) => s.val());
-            if (!rec || !rec.name || rec.room === 'turret') return;
+            if (!rec || !rec.name) return;
             const side = rec.room && !['main', 'waiting'].includes(rec.room) ? rec.room : null;
             const extra = [];
             for (const room in rooms || {}) for (const n in rooms[room] || {}) {
@@ -1090,15 +1090,9 @@
             const phase = gameState.phase;
             console.log('🚪 Attempting to join room:', roomId, '| Current phase:', phase, '| Current room:', currentUser.room);
             
-            // Players can only move during Talk Phase (unless in Turret)
-            if (phase !== 'talk' && currentUser.room !== 'turret') {
+            // Players can only move during Talk Phase
+            if (phase !== 'talk') {
                 showSimpleMessage('You can only change rooms during Talk Phase');
-                return;
-            }
-            
-            // If in Turret, can't leave via rooms tab
-            if (currentUser.room === 'turret') {
-                showSimpleMessage('You cannot leave the Turret');
                 return;
             }
             
@@ -1403,30 +1397,25 @@
                     console.log('🚪 Room changed to:', room, '— room overlay hidden');
                     if (room === 'waiting') {
                         window.justAcceptedInvite = false;
-                        if (oldRoom === 'turret') {
-                            console.log('🌙 Returning from turret→waiting — showing night overlay immediately');
-                            showWaitingRoomOverlay();
-                        } else {
-                            database.ref('game/phase').once('value', (phaseSnap) => {
-                                const ph = phaseSnap.val();
-                                console.log('🔍 Phase check after room→waiting:', ph);
-                                if (ph === 'night') {
-                                    console.log('🌙 Night phase — showing night overlay');
-                                    showWaitingRoomOverlay();
-                                } else if (ph === 'breakfast') {
-                                    // Breakfast: ensure breakfast overlay is visible
-                                    console.log('🍳 Breakfast phase — ensuring overlay visible after room→waiting');
-                                    const _bfEl = document.getElementById('breakfast-overlay');
-                                    if (_bfEl) { _bfEl.classList.add('visible'); _bfEl.style.display = 'flex'; }
-                                    const _nightEl = document.getElementById('night-overlay');
-                                    if (_nightEl) { _nightEl.classList.remove('visible'); _nightEl.style.display = 'none'; }
-                                }
-                            });
-                        }
+                        database.ref('game/phase').once('value', (phaseSnap) => {
+                            const ph = phaseSnap.val();
+                            console.log('🔍 Phase check after room→waiting:', ph);
+                            if (ph === 'night') {
+                                console.log('🌙 Night phase — showing night overlay');
+                                showWaitingRoomOverlay();
+                            } else if (ph === 'breakfast') {
+                                // Breakfast: ensure breakfast overlay is visible
+                                console.log('🍳 Breakfast phase — ensuring overlay visible after room→waiting');
+                                const _bfEl = document.getElementById('breakfast-overlay');
+                                if (_bfEl) { _bfEl.classList.add('visible'); _bfEl.style.display = 'flex'; }
+                                const _nightEl = document.getElementById('night-overlay');
+                                if (_nightEl) { _nightEl.classList.remove('visible'); _nightEl.style.display = 'none'; }
+                            }
+                        });
                     }
                 } else {
                     // Refreshing inside a side room gives up the chair there, so take one again.
-                    if (room !== 'turret') setTimeout(() => _ensureRoomSeat(room), 2000);
+                    setTimeout(() => _ensureRoomSeat(room), 2000);
                     database.ref('game/roomLimits/' + room).once('value', (limitSnap) => {
                         const limit = window.roomLimitFor(room, limitSnap.val());
                         // On a page load the room screen may not be ready yet, so try again shortly
@@ -1440,7 +1429,7 @@
                     // Show breakout room name below the timer
                     const _roomNames = {
                         kitchen:'Kitchen', library:'Library', living:'Living Room',
-                        courtyard:'Courtyard', bathroom:'Bathroom', gym:'Gym', turret:'The Turret'
+                        courtyard:'Courtyard', bathroom:'Bathroom', gym:'Gym'
                     };
                     const _brl = document.getElementById('breakout-room-label');
                     const _brn = document.getElementById('breakout-room-name');
@@ -1543,21 +1532,6 @@
             });
         }
 
-        let lastTurretDismissed = 0;
-        database.ref('game/turretDismissed').on('value', (snapshot) => {
-            const ts = snapshot.val();
-            if (!ts || ts === lastTurretDismissed) return;
-            lastTurretDismissed = ts;
-            if (currentUser.room !== 'turret') return;
-            console.log('🌙 turretDismissed fired — hiding turret overlay, showing night overlay');
-            currentUser.room = 'waiting'; currentUser.roomSeat = null;
-            const roEl = document.getElementById('room-overlay');
-            if (roEl) roEl.style.display = 'none';
-            if (typeof window.hideRoomOverlay === 'function') window.hideRoomOverlay();
-            window.justAcceptedInvite = false;
-            showWaitingRoomOverlay();
-        });
-
         // Listen for phase changes to enable/disable room selection
         database.ref('game/phase').on('value', (snapshot) => {
             const phase = snapshot.val();
@@ -1576,7 +1550,7 @@
                 // Talk Time is over: bring anyone still in a side room back to the table.
                 // (Night and Breakfast move everyone themselves.)
                 if (phase && phase !== 'night' && phase !== 'breakfast' && currentUser.role === 'player'
-                    && currentUser.room && !['main', 'waiting', 'turret'].includes(currentUser.room)) {
+                    && currentUser.room && !['main', 'waiting'].includes(currentUser.room)) {
                     _moveToRoom('main', null);
                 }
                 messageEl.textContent = 'Room selection is only available during Talk Phase';
@@ -1596,8 +1570,7 @@
                 if (_isHostOrProdPhase) {
                     // Host/prod: do nothing — they stay where they are
                     console.log('🌙 Night phase: host/prod not sent to waiting room');
-                } else if (currentUser.room !== 'turret') {
-                    // Only send regular players to waiting if not in turret
+                } else {
                     const _nightUpdates = {};
                     _nightUpdates['players/' + currentUser.id + '/room'] = 'waiting';
                     _nightUpdates['players/' + currentUser.id + '/seat'] = null;
@@ -2027,7 +2000,7 @@
                         document.getElementById('room-invite-title').textContent = 
                             `${hostName} has invited you to ${_inviteName()}`;
                         
-                        if (invitedRoom !== 'turret') { hideWaitingRoomOverlay(); }
+                        hideWaitingRoomOverlay();
                         
                         // Show invitation modal
                         const modal = document.getElementById('room-invite-modal');
@@ -2119,7 +2092,7 @@
         // What the invitation is for, in words
         function _inviteName() {
             const names = { kitchen: 'the Kitchen', library: 'the Library', living: 'the Living Room', courtyard: 'the Courtyard',
-                bathroom: 'the Bathroom', gym: 'the Gym', turret: 'the Turret' };
+                bathroom: 'the Bathroom', gym: 'the Gym' };
             const phase = window._currentPhase || sessionStorage.getItem('currentPhase') || '';
             return names[invitedRoom] || (phase === 'breakfast' ? 'Breakfast' : 'the Roundtable');
         }
@@ -2150,47 +2123,7 @@
                 database.ref('game/phase').once('value', (phaseSnap) => {
                     const currentPhase = phaseSnap.val();
                     
-                    if (currentPhase === 'night' && invitedRoom === 'turret') {
-                        // NIGHT PHASE: Going to Turret
-                        console.log('🌙 Night phase - accepting Turret invitation');
-                        
-                        // Update local state
-                        window.currentUser.room = 'turret';
-                        window.awaitingNameEntry = false;
-                        
-                        // Join the turret
-                        database.ref('players/' + window.currentUser.id + '/room').set('turret');
-                        // Release main room seat
-                        if (window.currentUser.seat) database.ref('game/seats/' + window.currentUser.seat).remove();
-                        // Clear stale roomSeat
-                        database.ref('players/' + window.currentUser.id + '/roomSeat').remove();
-                        // Clear invitation
-                        database.ref('players/' + window.currentUser.id + '/invitedTo').remove();
-                        
-                        // Hide the night overlay
-                        const nightOverlay = document.getElementById('night-overlay');
-                        if (nightOverlay) {
-                            nightOverlay.classList.remove('visible');
-                            nightOverlay.style.display = 'none';
-                        }
-                        
-                        // Close the invitation modal
-                        const modal = document.getElementById('room-invite-modal');
-                        if (modal) {
-                            modal.classList.remove('visible');
-                            modal.style.display = 'none';
-                        }
-                        
-                        // Show the turret room overlay and assign a seat
-                        database.ref('game/roomLimits/turret').once('value', (limitSnap) => {
-                            const limit = limitSnap.val() || 5;
-                            showRoomOverlay('turret', limit);
-                            autoAssignRoomSeat('turret', limit);
-                        });
-                        
-                        invitedRoom = null;
-                        
-                    } else if (currentPhase === 'breakfast' && invitedRoom === 'main') {
+                    if (currentPhase === 'breakfast' && invitedRoom === 'main') {
                         // BREAKFAST PHASE: Auto-assign next available seat in order
                         console.log('🍳 Breakfast accept — claiming next available seat');
                         
@@ -2303,34 +2236,6 @@
                             });
                         });
 
-                        invitedRoom = null;
-                    } else if (currentPhase === 'night' && invitedRoom === 'turret') {
-                        // NIGHT PHASE fallback (same as the handler above — catches timing edge cases)
-                        console.log('🌙 Night phase fallback - accepting Turret invitation');
-                        
-                        window.currentUser.room = 'turret';
-                        window.awaitingNameEntry = false;
-                        database.ref('players/' + window.currentUser.id + '/room').set('turret');
-                        database.ref('players/' + window.currentUser.id + '/invitedTo').remove();
-                        
-                        const nightOverlay = document.getElementById('night-overlay');
-                        if (nightOverlay) {
-                            nightOverlay.classList.remove('visible');
-                            nightOverlay.style.display = 'none';
-                        }
-                        
-                        const modal = document.getElementById('room-invite-modal');
-                        if (modal) {
-                            modal.classList.remove('visible');
-                            modal.style.display = 'none';
-                        }
-                        
-                        database.ref('game/roomLimits/turret').once('value', (limitSnap) => {
-                            const limit = limitSnap.val() || 5;
-                            showRoomOverlay('turret', limit);
-                            autoAssignRoomSeat('turret', limit);
-                        });
-                        
                         invitedRoom = null;
                     }
                 });
@@ -3223,8 +3128,8 @@
                             showWaitingRoomOverlay();
                         }
                     });
-                } else if (currentUser.room !== 'turret') {
-                    // Leaving waiting room to a normal room (not turret) — show seats
+                } else {
+                    // Leaving the waiting room — show seats
                     hideWaitingRoomOverlay();
                     
                     document.querySelectorAll('.video-seat').forEach(seat => {
@@ -3237,7 +3142,6 @@
                         tabContainer.style.visibility = 'visible';
                     }
                 }
-                // If room === 'turret', the turret room overlay handles display
             }
         });
 

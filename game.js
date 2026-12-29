@@ -82,7 +82,7 @@ const ROOM_LAYOUTS = {
 };
 
 // Room sizes used until the host saves their own (same numbers the host page shows)
-const DEFAULT_ROOM_LIMITS = { main: 24, kitchen: 5, library: 5, living: 5, courtyard: 5, bathroom: 3, gym: 5, turret: 5 };
+const DEFAULT_ROOM_LIMITS = { main: 24, kitchen: 5, library: 5, living: 5, courtyard: 5, bathroom: 3, gym: 5 };
 window.roomLimitFor = function(roomId, saved) {
     return saved || DEFAULT_ROOM_LIMITS[roomId] || 5;
 };
@@ -466,7 +466,7 @@ function setupFirebaseListeners() {
             } else if (phase === 'night') {
                 // Night overlay
                 if (overlay && overlayMessage) {
-                    overlayMessage.textContent = 'The Traitors Are Meeting In The Turret...';
+                    overlayMessage.textContent = 'The Traitors Are Meeting...';
                     overlay.style.display = 'flex';
                 }
                 
@@ -3238,7 +3238,7 @@ function revealRole() {
                 }
             }
             
-            // Send all non-host, non-turret players to waiting room
+            // Send all non-host players to waiting room
             if (currentUser.role === 'host') {
                 // Keep players in their seats during night — the overlay hides them visually.
                 // Just mark them as night-muted so their audio/video are silenced.
@@ -3247,7 +3247,7 @@ function revealRole() {
                     if (window._currentPhase !== 'night') return; // already moved on
                     snapshot.forEach((child) => {
                         const player = child.val();
-                        if (child.key !== 'host' && player.room !== 'turret' && !player.isProdMember) {
+                        if (child.key !== 'host' && !player.isProdMember) {
                             // Clear seat and move to waiting — mute audio/video
                             const _nu = {};
                             _nu['players/' + child.key + '/room'] = 'waiting';
@@ -3300,7 +3300,6 @@ function revealRole() {
 
 function showNightOverlay() {
     if (currentUser.role !== 'player') return;
-    if (currentUser.room === 'turret') return;
     const overlay = document.getElementById('night-overlay') || createNightOverlay();
     const roomOverlay = document.getElementById('room-overlay');
     if (roomOverlay) roomOverlay.style.display = 'none';
@@ -3309,7 +3308,6 @@ function showNightOverlay() {
     overlay.style.position = 'fixed'; overlay.style.top = '0'; overlay.style.left = '0';
     overlay.style.width = '100%'; overlay.style.height = '100%';
     overlay.style.setProperty('z-index', '10000', 'important');
-    // Removed async Firebase re-verification — it read stale 'turret' and re-hid the overlay
 }
 
 function hideNightOverlay() {
@@ -3323,7 +3321,7 @@ function createNightOverlay() {
     const overlay = document.createElement('div');
     overlay.id = 'night-overlay';
     overlay.className = 'overlay-screen';
-    overlay.innerHTML = '<div class="overlay-message">The Traitors Are Meeting In The Turret...</div>';
+    overlay.innerHTML = '<div class="overlay-message">The Traitors Are Meeting...</div>';
     document.body.appendChild(overlay);
     return overlay;
 }
@@ -3604,8 +3602,7 @@ function generateVideoSeats() {
                 'living': 'Living Room',
                 'courtyard': 'Courtyard',
                 'bathroom': 'Bathroom',
-                'gym': 'Gym',
-                'turret': 'The Turret'
+                'gym': 'Gym'
             };
             const _brlEl  = document.getElementById('breakout-room-label');
             const _brnEl  = document.getElementById('breakout-room-name');
@@ -4289,7 +4286,7 @@ function generateVideoSeats() {
                 _seatADisplayPlayer.room && _seatADisplayPlayer.room !== 'main' && _seatADisplayPlayer.room !== 'waiting';
             const _hostRoomNames = {
                 'kitchen': 'Kitchen', 'library': 'Library', 'living': 'Living Room',
-                'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym', 'turret': 'Turret'
+                'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym'
             };
             if (_nameA) {
                 _nameA.textContent = _hostPlayer.name || 'Host';
@@ -4327,7 +4324,7 @@ function generateVideoSeats() {
         // Also update prod member seats (letter seats B-J)
         const _prodRoomNames = {
             'kitchen': 'Kitchen', 'library': 'Library', 'living': 'Living Room',
-            'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym', 'turret': 'Turret'
+            'courtyard': 'Courtyard', 'bathroom': 'Bathroom', 'gym': 'Gym'
         };
         const _prodPhase = window._currentPhase || (gameState && gameState.phase) || '';
         const _prodOverlayActive = (_prodPhase === 'night' || _prodPhase === 'breakfast');
@@ -4895,7 +4892,6 @@ function updateSeatDisplay(seatNumber, playerData) {
                 'courtyard': 'Courtyard',
                 'bathroom': 'Bathroom',
                 'gym': 'Gym',
-                'turret': 'Turret',
                 'lobby': 'Lobby'
             };
             overlayText += `<div style="font-size: 0.9rem; margin-top: 5px; color: #bbb;">${roomNames[playerData.room] || playerData.room}</div>`;
@@ -6129,7 +6125,7 @@ function _executeSeatSwap(seatA, seatB) {
 //
 // Architecture:
 //   - Token fetched from Firebase Cloud Function: /livekitToken?room=X&identity=Y
-//   - One LiveKit room per game room: "subversion-main", "subversion-turret", etc.
+//   - One LiveKit room per game room: "subversion-main", "subversion-kitchen", etc.
 //   - Each participant's video track is injected into their seat's video-N div
 //   - Night / Breakfast phases: disconnect fully (cameras off, zero bandwidth)
 //   - Re-entering a room: fetch a new token and reconnect
@@ -8047,8 +8043,25 @@ function _unlessVoting(key, start) {
     });
 }
 
+// Starting the next step of the End Game closes any reveal that was left unfinished. Otherwise a
+// player keeps an old Reveal button on top of the new one.
+function _closeOpenReveals() {
+    [['smokeVote', 'currentRevealerId'], ['banishment', 'currentRevealer'],
+        ['banishmentTie', 'currentRevealer']].forEach(([key, who]) => {
+        database.ref('game/endGame/' + key).transaction((d) => {
+            if (d === null) return d;
+            if (!d[who]) return undefined;
+            d[who] = null;
+            d.revealIndex = (d.revealQueue || []).length; // nobody is left to reveal
+            return d;
+        }).catch(() => {});
+    });
+}
+
 function startSmokeVote() {
     showConfirmation('Start Smoke Vote', 'Enable players to cast their Smoke Vote?', 'Start', () => _unlessVoting('smokeVote', () => {
+        _closeOpenReveals();
+        _clearBanishFlags();
         database.ref('game/endGame/smokeVote').set({
             active:    true,
             votes:     {},
@@ -8273,6 +8286,7 @@ function _clearBanishFlags(cb) {
 
 function startBanishmentVote() {
     showConfirmation('Begin Banishment', 'Start the Banishment vote?', 'Begin', () => _unlessVoting('banishment', () => {
+        _closeOpenReveals();
         _clearBanishFlags(() => {
             database.ref('game/endGame/banishment').set({
                 active: true, votes: {}, locked: {}, revealed: false, timestamp: svNow(),
@@ -8315,6 +8329,7 @@ function clearBanishmentVotes() {
 
 function startBanishmentTieVote() {
     showConfirmation('Second Banishment', 'Start second banishment vote?', 'Begin', () => _unlessVoting('banishmentTie', () => {
+        _closeOpenReveals();
         _clearBanishFlags(() => {
             database.ref('game/endGame/banishment/votes').once('value', (vSnap) => {
                 const votes    = vSnap.val() || {};
@@ -8781,6 +8796,8 @@ function confirmFinalRoleReveal() {
     if (!revealQueue.length) { svSay('No players in reveal order'); return; }
 
     document.getElementById('role-assign-picker')?.remove();
+    _closeOpenReveals();
+    _clearBanishFlags();
     database.ref('game/endGame/finalReveal').set({
         active: true, roles, revealQueue, revealIndex: 0, timestamp: svNow(),
     });
