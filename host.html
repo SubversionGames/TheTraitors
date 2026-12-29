@@ -694,7 +694,7 @@
         // Generate a unique tab ID if this tab doesn't have one yet
         // Used to validate that sessionStorage playerSeat='A' belongs to THIS tab
         if (!sessionStorage.getItem('hostTabId')) {
-            sessionStorage.setItem('hostTabId', 'tab-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8));
+            sessionStorage.setItem('hostTabId', 'tab-' + svNow() + '-' + Math.random().toString(36).slice(2, 8));
         }
         const _myTabId = sessionStorage.getItem('hostTabId');
 
@@ -796,21 +796,7 @@
                 }
                 console.log('✅ Host restored:', existingHost.name);
 
-                // On host hard-refresh: if the game was in night or breakfast,
-                // push phase back to lobby so player pages leave the overlay.
-                // Also send forceReset so player UIs soft-reset and show their seats.
-                database.ref('game/phase').once('value', (_phSnap) => {
-                    const _ph = _phSnap.val();
-                    if (_ph === 'night' || _ph === 'breakfast') {
-                        console.log('🔄 Host refresh during overlay phase — resetting to lobby');
-                        database.ref('game/phase').set('lobby');
-                        database.ref('game/breakfastSeatCounter').remove();
-                    }
-                    // Always send forceReset on host hard-refresh so player pages
-                    // restore their seat visibility.
-                    database.ref('game/forceReset').set(Date.now());
-                    setTimeout(() => database.ref('game/forceReset').remove(), 800);
-                });
+                // A refresh changes nothing for anyone else: the game stays in its phase.
 
             } else if (!existingHost || !existingHost.tabId) {
                 // ── CASE 3: No main host, or host record has no tabId (post-reset) ──
@@ -905,7 +891,7 @@
             database.ref('players').orderByChild('isProdMember').equalTo(true)
                 .once('value', (snap) => {
                     const _takenLetters = [];
-                    const _now = Date.now() + (window.serverClockGap || 0);
+                    const _now = svNow();
                     snap.forEach(child => {
                         const _p = child.val();
                         if (!_p || !_p.seat || !['B','C','D'].includes(_p.seat)) return;
@@ -996,7 +982,7 @@
                     isHost:       true,
                     isProdMember: true,
                     tabId:        _prodTabId,
-                    joinedAt:     Date.now(),
+                    joinedAt:     svNow(),
                     lastActive:   firebase.database.ServerValue.TIMESTAMP
                 });
                 // Update prodSeats with member name for display in Production tab
@@ -1053,7 +1039,7 @@
             if (window._submitAsProdObserver) {
                 window._submitAsProdObserver = false;
                 // Write a minimal Firebase record so they appear in room lists
-                const _obsId = 'prod-obs-' + Date.now();
+                const _obsId = 'prod-obs-' + svNow();
                 const _obsTabId = sessionStorage.getItem('hostTabId');
                 sessionStorage.setItem('prodObserverId', _obsId);
                 sessionStorage.setItem('playerName', trimmedName); // persist for refresh
@@ -1297,7 +1283,7 @@
                         pSnap.forEach((child) => { const p = child.val(); if (p.seat) s2n[p.seat] = p.name; });
                         el.innerHTML = Object.entries(counts)
                             .sort((a, b) => b[1] - a[1])
-                            .map(([s, c]) => `<div style="display:flex;justify-content:space-between;padding:3px 0;"><span>${s2n[s] || 'Seat '+s}</span><span style="color:#DC143C;font-weight:bold;">${c} vote${c!==1?'s':''}</span></div>`)
+                            .map(([s, c]) => `<div style="display:flex;justify-content:space-between;padding:3px 0;"><span>${svEsc(s2n[s]) || 'Seat '+s}</span><span style="color:#DC143C;font-weight:bold;">${c} vote${c!==1?'s':''}</span></div>`)
                             .join('');
                     });
                 }
@@ -1424,13 +1410,11 @@
             }
         });
 
-        let serverClockGap = 0;
-        database.ref('.info/serverTimeOffset').on('value', (s) => { serverClockGap = s.val() || 0; window.serverClockGap = serverClockGap; });
 
         // Clean up inactive players every 30 seconds
         setInterval(() => {
             database.ref('players').once('value', (snapshot) => {
-                const now = Date.now() + serverClockGap; // everyone is timed by the server's clock
+                const now = svNow(); // everyone is timed by the server's clock
                 const inactiveThreshold = 60 * 1000; // a short dropout never costs a player their place
                 
                 snapshot.forEach((child) => {
@@ -1443,7 +1427,7 @@
                         
                         // Clear their seat if they have one
                         const letGo = (path) => database.ref(path).transaction((cur) =>
-                            (cur === child.key || cur === null) ? null : undefined); // only if it is still theirs
+                            (cur === child.key || cur === null) ? null : undefined).catch(() => {}); // only if it is still theirs
                         if (player.seat) letGo('game/seats/' + player.seat);
                         if (player.roomSeat && player.room) letGo('game/roomSeats/' + player.room + '/' + player.roomSeat);
                         
@@ -1542,7 +1526,7 @@
                     }
                     
                     // Claim Main Host
-                    const hostId = sessionStorage.getItem('hostId') || 'host-' + Date.now();
+                    const hostId = sessionStorage.getItem('hostId') || 'host-' + svNow();
                     sessionStorage.setItem('hostId', hostId);
                     database.ref('game/mainHostActive').set(hostId);
                     isProduction = false;
@@ -1658,7 +1642,7 @@ function startTimer() {
         
         database.ref('game/timer').update({
             isRunning: true,
-            startedAt: Date.now()
+            startedAt: svNow()
         });
         
         console.log('Timer started');
@@ -1731,6 +1715,7 @@ function cancelTimer() {
                     if (phase === 'night') {
                         // Move all non-host, non-prod players to waiting room
                         database.ref('players').once('value', (snapshot) => {
+                            if (window._currentPhase !== 'night') return; // already moved on
                             snapshot.forEach((childSnapshot) => {
                                 const player = childSnapshot.val();
                                 // Exclude: main host, prod seat members, observers
@@ -1745,44 +1730,20 @@ function cancelTimer() {
                     if (phase === 'breakfast') {
                         console.log('🍳 Starting Breakfast Phase - clearing all player seats');
                         
-                        // Move all non-host players to waiting room and clear their seats
-                        database.ref('players').once('value', (playersSnap) => {
-                            const players = playersSnap.val() || {};
+                        // Everyone stands up: players and chairs in one step, and only while it
+                        // is still Breakfast
+                        Promise.all(['players', 'game/seats', 'game/phase'].map((p) => database.ref(p).once('value'))).then((r) => {
+                            const [players, seats, now] = r.map((s) => s.val());
+                            if (now !== 'breakfast') return;
                             const updates = {};
-                            
-                            for (let playerId in players) {
-                                const _bp = players[playerId];
-                                // Exclude: main host, prod seat members, observers
-                                if (!_bp.isHost && !_bp.isProdMember && !_bp.isObserver) {
-                                    updates[playerId + '/room'] = 'waiting';
-                                    updates[playerId + '/seat'] = null;
-                                    updates[playerId + '/roomSeat'] = null;  // clear breakout seat
-                                    updates[playerId + '/invitedTo'] = null; // clear any pending invite
-                                    updates[playerId + '/invitationCount'] = null;
-                                }
+                            for (const id in players || {}) {
+                                const p = players[id];
+                                if (p.isHost || p.isProdMember || p.isObserver) continue;
+                                updates['players/' + id + '/room'] = 'waiting';
+                                ['seat', 'roomSeat', 'invitedTo', 'invitationCount'].forEach((k) => { updates['players/' + id + '/' + k] = null; });
                             }
-                            
-                            if (Object.keys(updates).length > 0) {
-                                database.ref('players').update(updates);
-                                console.log('✅ Moved all players to waiting room and cleared seats');
-                            }
-                        });
-                        
-                        // Clear all seat assignments except seat 1 (host)
-                        database.ref('game/seats').once('value', (seatsSnap) => {
-                            const seats = seatsSnap.val() || {};
-                            const updates = {};
-                            
-                            for (let seatNum in seats) {
-                                if (seatNum !== 'A') {  // Keep host in seat A
-                                    updates[seatNum] = null;
-                                }
-                            }
-                            
-                            if (Object.keys(updates).length > 0) {
-                                database.ref('game/seats').update(updates);
-                                console.log('✅ Cleared all non-host seats');
-                            }
+                            for (const n in seats || {}) if (n !== 'A') updates['game/seats/' + n] = null;
+                            if (Object.keys(updates).length) database.ref().update(updates);
                         });
                     }
                 });
@@ -1795,6 +1756,15 @@ function cancelTimer() {
                 '<div style="text-align: center;">Start voting?<br>Players will select who to vote for.</div>',
                 'Start Voting',
                 () => {
+                    database.ref('game').once('value', (s) => {
+                        const now = s.val() || {};
+                        // A second press (or a second host) must not wipe votes already coming in
+                        if (now.phase === 'first-vote' && now.firstVote && now.firstVote.active) {
+                            svSay('Voting is already open.');
+                            return;
+                        }
+                        // Leftovers from the last round (revote, reveals, tallies) go first
+                        if (now.firstVote || now.secondVote || now.revealedVoteDisplay) _doResetVotes();
                     database.ref('game/firstVote').set({
                         active: true,
                         votingLocked: false,
@@ -1810,6 +1780,7 @@ function cancelTimer() {
                     
                     // Change phase to voting
                     database.ref('game/phase').set('first-vote');
+                    });
                 }
             );
         }
@@ -1894,7 +1865,7 @@ function cancelTimer() {
                 active: true,
                 tiedSeats: tiedSeats,
                 segments: wheelSegments,
-                timestamp: Date.now()
+                timestamp: svNow()
             });
             
             // Draw wheel
@@ -2037,15 +2008,15 @@ function cancelTimer() {
                 finalRotation: totalRotation,
                 winnerName: winner.name,
                 winnerSeat: winner.seat,
-                timestamp: Date.now()
+                timestamp: svNow()
             });
             
             // Animate
-            const startTime = Date.now();
+            const startTime = svNow();
             wheelRotation = 0;
             
             function animate() {
-                const elapsed = Date.now() - startTime;
+                const elapsed = svNow() - startTime;
                 const progress = Math.min(elapsed / spinDuration, 1);
                 
                 // Ease out cubic
@@ -2068,7 +2039,7 @@ function cancelTimer() {
                         name: winner.name,
                         seat: winner.seat,
                         playerId: winner.playerId,
-                        timestamp: Date.now()
+                        timestamp: svNow()
                     });
                     
                     isSpinning = false;
@@ -2107,7 +2078,7 @@ function cancelTimer() {
             database.ref('game/firstVote').remove();
             database.ref('game/secondVote').remove();
             // Signal all clients to clear their vote tally displays
-            database.ref('game/clearTallies').set(Date.now());
+            database.ref('game/clearTallies').set(svNow());
             setTimeout(() => database.ref('game/clearTallies').remove(), 3000);
             database.ref('game/secondVoteReveal').remove();
             database.ref('game/revealedVoteDisplay').remove();
@@ -2242,7 +2213,7 @@ function cancelTimer() {
             database.ref('game/roleReveal').remove();
             
             // Signal all clients to restore name boxes
-            database.ref('game/votesReset').set(Date.now());
+            database.ref('game/votesReset').set(svNow());
             setTimeout(() => database.ref('game/votesReset').remove(), 3000);
 
             console.log('✅ All votes reset');
@@ -2455,8 +2426,8 @@ function cancelTimer() {
                             background:rgba(255,255,255,0.05);">
                     <span style="flex:1;font-size:0.82rem;color:#ddd;
                                 white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
-                          title="Seat ${p.seat}">${p.name}</span>
-                    <button title="${micTip}" aria-label="${micTip}: ${p.name}"
+                          title="Seat ${p.seat}">${svEsc(p.name)}</span>
+                    <button title="${micTip}" aria-label="${micTip}: ${svEsc(p.name)}"
                             onclick="window._mutePlayerMic('${id}', ${micMuted})"
                             style="width:28px;height:28px;border-radius:4px;border:none;
                                    cursor:pointer;background:${micCol};
@@ -2469,7 +2440,7 @@ function cancelTimer() {
                             }
                         </svg>
                     </button>
-                    <button title="${camTip}" aria-label="${camTip}: ${p.name}"
+                    <button title="${camTip}" aria-label="${camTip}: ${svEsc(p.name)}"
                             onclick="window._mutePlayerCam('${id}', ${camMuted})"
                             style="width:28px;height:28px;border-radius:4px;border:none;
                                    cursor:pointer;background:${camCol};
@@ -2592,7 +2563,7 @@ function cancelTimer() {
             let playerButtons = '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 20px 0;">';
             players.forEach(player => {
                 playerButtons += `
-                    <button class="player-select-btn" data-player-seat="${player.seat}" data-player-name="${player.name}" style="
+                    <button class="player-select-btn" data-player-seat="${player.seat}" data-player-name="${svEsc(player.name)}" style="
                         padding: 12px 8px;
                         background: #444;
                         color: white;
@@ -2602,7 +2573,7 @@ function cancelTimer() {
                         font-size: 0.95rem;
                         transition: all 0.2s;
                     ">
-                        <div style="font-weight: bold;">${player.name}</div>
+                        <div style="font-weight: bold;">${svEsc(player.name)}</div>
                         <div style="font-size: 0.8rem; color:#C4C4C8;">Seat ${player.seat}</div>
                     </button>
                 `;
@@ -2804,7 +2775,7 @@ function cancelTimer() {
                     let playerButtons = '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 20px 0;">';
                     players.forEach(player => {
                         playerButtons += `
-                            <button class="revote-player-select-btn" data-player-seat="${player.seat}" data-player-name="${player.name}" style="
+                            <button class="revote-player-select-btn" data-player-seat="${player.seat}" data-player-name="${svEsc(player.name)}" style="
                                 padding: 12px 8px;
                                 background: #444;
                                 color: white;
@@ -2814,7 +2785,7 @@ function cancelTimer() {
                                 font-size: 0.95rem;
                                 transition: all 0.2s;
                             ">
-                                <div style="font-weight: bold;">${player.name}</div>
+                                <div style="font-weight: bold;">${svEsc(player.name)}</div>
                                 <div style="font-size: 0.8rem; color:#C4C4C8;">Seat ${player.seat}</div>
                             </button>
                         `;
@@ -2905,7 +2876,7 @@ function cancelTimer() {
                                     _ordered = [..._rvDesc.slice(_rvDi), ..._rvDesc.slice(0, _rvDi)];
                                 }
                                 previewList.innerHTML = _ordered.map((p,i) =>
-                                    `<div style="padding:2px 0;color:${i===0?'#FFD700':'#ccc'};">${i+1}. ${p.name} (Seat ${p.seat})</div>`
+                                    `<div style="padding:2px 0;color:${i===0?'#FFD700':'#ccc'};">${i+1}. ${svEsc(p.name)} (Seat ${p.seat})</div>`
                                 ).join('');
                                 previewDiv.style.display = 'block';
                             }
@@ -3089,7 +3060,7 @@ function cancelTimer() {
                 const _allP = [];
                 for (let pid in gameState.players) {
                     const p = gameState.players[pid];
-                    if (p.status === 'active' && !p.isHost && p.seat) _allP.push({...p, id:pid});
+                    if (p.status === 'active' && !p.isHost && !p.isProdMember && p.seat) _allP.push({...p, id:pid});
                 }
                 _allP.sort((a,b) => a.seat - b.seat);
                 const _start = _allP.find(p => p.seat === config.firstPlayer);
@@ -3112,7 +3083,7 @@ function cancelTimer() {
                         _ordered = [..._desc.slice(_di), ..._desc.slice(0, _di)];
                     }
                     previewList.innerHTML = _ordered.map((p,i) =>
-                        `<div style="padding:2px 0;color:${i===0?'#FFD700':'#ccc'};">${i+1}. ${p.name} (Seat ${p.seat})</div>`
+                        `<div style="padding:2px 0;color:${i===0?'#FFD700':'#ccc'};">${i+1}. ${svEsc(p.name)} (Seat ${p.seat})</div>`
                     ).join('');
                     previewDiv.style.display = 'block';
                 }
@@ -3456,33 +3427,29 @@ function cancelTimer() {
         }
 
         function showNextPlayerButton(isRevoteReveal = false) {
-            console.log('Creating Next Player button');
-            
-            // Don't recreate if button is already set to "Circle of Truth"
-            const existingBtn = document.getElementById('next-player-btn');
-            if (existingBtn && existingBtn.dataset.isFinal === 'true') {
-                console.log('⏸️ Skipping button recreation - Circle of Truth is active');
-                return;
-            }
-
-            // Remove any existing button first
-            if (existingBtn) existingBtn.remove();
-            
             const voteControls = document.querySelector('.vote-controls');
-            if (!voteControls) {
-                console.log('⚠️ Vote controls container not found');
-                return;
-            }
-            
+            if (!voteControls) return;
+            const old = document.getElementById('next-player-btn');
+            if (old) old.remove();
             const btn = document.createElement('button');
             btn.id = 'next-player-btn';
-            btn.className = 'control-button';
+            btn.className = 'control-button primary';
             btn.textContent = 'Next Player';
-            btn.style.cssText = 'width: 100%; margin-top: 10px; background: #4CAF50;';
+            btn.style.cssText = 'width: 100%; margin-top: 10px;';
             btn.onclick = () => advanceToNextRevealer(isRevoteReveal);
-            
             voteControls.appendChild(btn);
-            console.log('✅ Next Player button created');
+            // On the last reveal the same button moves on to the results. Any host can press
+            // it, also after a refresh.
+            database.ref(isRevoteReveal ? 'game/secondVoteReveal' : 'game/firstVote').once('value', (snap) => {
+                const d = snap.val();
+                if (d && isLastRevealer(d, isRevoteReveal)) btn.textContent = 'Check Results';
+            });
+        }
+
+        function isLastRevealer(d, isRevoteReveal) {
+            const order = Object.values(d.revealOrder || {});
+            const at = isRevoteReveal ? (d.currentIndex || 0) : order.indexOf(d.currentRevealer);
+            return order.length > 0 && at >= order.length - 1;
         }
 
         function hideNextPlayerButton() {
@@ -3491,177 +3458,50 @@ function cancelTimer() {
         }
 
         function advanceToNextRevealer(isRevoteReveal = false) {
-            const revealPath = isRevoteReveal ? 'game/secondVoteReveal' : 'game/firstVote';
-            const votesPath = isRevoteReveal ? 'game/secondVote/votes' : 'game/firstVote/votes';
-            
-            console.log(`Advancing to next revealer (${isRevoteReveal ? 'REVOTE' : 'VOTE'} reveal)`);
-            
-            database.ref(revealPath).once('value', (snapshot) => {
-                const data = snapshot.val();
-                if (!data) return;
-                
+            let last = false;
+            _stepReveal(isRevoteReveal ? 'game/secondVoteReveal' : 'game/firstVote', (d) => {
+                last = isLastRevealer(d, isRevoteReveal);
+                if (last || !d.revealOrder) return null;
+                const order = Object.values(d.revealOrder);
+                // The revote keeps its own index, so the first vote's reveal button is not touched
+                if (isRevoteReveal) d.currentIndex = (d.currentIndex || 0) + 1;
+                else d.currentRevealer = order[order.indexOf(d.currentRevealer) + 1];
+                return d;
+            }).then(() => { if (last) finishVoteReveal(isRevoteReveal); });
+        }
+
+        // After the last reveal: a tie goes to the revote (or the wheel), otherwise to the Circle of Truth
+        function finishVoteReveal(isRevoteReveal) {
+            database.ref(isRevoteReveal ? 'game/secondVote/votes' : 'game/firstVote/votes').once('value', (votesSnap) => {
+                const counts = {};
+                Object.values(votesSnap.val() || {}).forEach((s) => { counts[s] = (counts[s] || 0) + 1; });
+                const most = Math.max(0, ...Object.values(counts));
+                const tied = Object.keys(counts).filter((s) => counts[s] === most).map(Number);
+                const btn = document.getElementById('next-player-btn');
+                if (btn) btn.remove();
+                const toCircle = () => {
+                    if (tied[0]) applyCircleOfTruthTargetGlow(tied[0]);
+                    database.ref('game/phase').set('circle-of-truth');
+                };
                 if (isRevoteReveal) {
-                    // Handle revote reveal advancement
-                    const revealOrder = data.revealOrder || [];
-                    const currentIndex = data.currentIndex || 0;
-                    const nextIndex = currentIndex + 1;
-                    
-                    if (nextIndex < revealOrder.length) {
-                        // Move to next player
-                        const nextPlayerId = revealOrder[nextIndex];
-                        
-                        database.ref('game/secondVoteReveal').update({
-                            currentIndex: nextIndex
+                    if (tied.length > 1) {
+                        // Still tied: the wheel, with every player still at the table
+                        database.ref('players').once('value', (s) => {
+                            showTiebreakerWheel(Object.values(s.val() || {})
+                                .filter((x) => x && x.seat && x.status === 'active' && !x.isHost && !x.isProdMember)
+                                .map((x) => x.seat));
                         });
-                        // NOTE: Do NOT write game/firstVote/currentRevealer here.
-                        // That fires the votingListener on player pages, which hides
-                        // the reveal button for the correct player.
-                        // The revote reveal uses its own currentIndex in secondVoteReveal.
-                        
-                        console.log(`Advanced to next player: ${nextPlayerId}`);
-                        
-                        // Check if this is the LAST player
-                        if (nextIndex === revealOrder.length - 1) {
-                            console.log('🎯 This is the last player! Button will check for ties after reveal');
-                            
-                            const nextBtn = document.getElementById('next-player-btn');
-                            if (nextBtn) {
-                                nextBtn.textContent = 'Check Results';
-                                nextBtn.style.background = '#9C27B0';
-                                nextBtn.style.borderColor = '#7B1FA2';
-                                
-                                // Mark button as "final" so it won't be recreated
-                                nextBtn.dataset.isFinal = 'true';
-                                
-                                // Button click will check for ties
-                                nextBtn.onclick = () => {
-                                    console.log('🔍 Checking for ties after final reveal...');
-                                    
-                                    // Check if there's a tie
-                                    database.ref('game/secondVote/votes').once('value', (votesSnap) => {
-                                        const votes = votesSnap.val() || {};
-                                        const voteCounts = {};
-                                        
-                                        // Count votes
-                                        Object.values(votes).forEach(votedSeat => {
-                                            voteCounts[votedSeat] = (voteCounts[votedSeat] || 0) + 1;
-                                        });
-                                        
-                                        const maxVotes = Math.max(...Object.values(voteCounts));
-                                        const tiedSeats = Object.keys(voteCounts)
-                                            .filter(seat => voteCounts[seat] === maxVotes)
-                                            .map(Number);
-                                        
-                                        console.log('🔍 Final revote check - Vote counts:', voteCounts);
-                                        console.log('🔍 Tied seats:', tiedSeats);
-                                        
-                                        if (tiedSeats.length > 1) {
-                                            // Still a tie - show tiebreaker wheel with ALL remaining players
-                                            console.log('⚖️ Still tied! Getting all active players for wheel');
-                                            
-                                            // Get ALL active players, not just tied ones
-                                            database.ref('players').once('value', (playersSnap) => {
-                                                const allPlayers = playersSnap.val() || {};
-                                                const activeSeats = [];
-                                                
-                                                Object.entries(allPlayers).forEach(([id, player]) => {
-                                                    if (player.seat && player.status === 'active' && !player.isHost) {
-                                                        activeSeats.push(player.seat);
-                                                    }
-                                                });
-                                                
-                                                console.log('🎡 All active player seats for wheel:', activeSeats);
-                                                showTiebreakerWheel(activeSeats);
-                                            });
-                                        } else {
-                                            // No tie - go to Circle of Truth
-                                            console.log('✅ No tie - proceeding to Circle of Truth');
-                                            // Apply red glow to most-voted player
-                                            const _maxV2 = Math.max.apply(null, Object.values(voteCounts));
-                                            const _topSeat2 = parseInt(Object.keys(voteCounts).find(function(s) { return voteCounts[s] === _maxV2; }));
-                                            if (_topSeat2) applyCircleOfTruthTargetGlow(_topSeat2);
-                                            database.ref('game/phase').set('circle-of-truth');
-                                        }
-                                        
-                                        // Clean up
-                                        database.ref('game/secondVoteReveal').remove();
-                                        database.ref('game/firstVote').update({
-                                            revealed: false,
-                                            currentRevealer: null
-                                        });
-                                        const btn = document.getElementById('next-player-btn');
-                                        if (btn) btn.remove();
-                                    });
-                                };
-                            }
-                        }
-                    } else {
-                        // All revote reveals complete - this code shouldn't run anymore
-                        // because the button handles it, but keep as fallback
-                        console.log('✅ All revotes revealed! (fallback - should not see this)');
-                    }
-                    
+                    } else toCircle();
+                    database.ref('game/secondVoteReveal').remove();
+                    database.ref('game/firstVote').update({ revealed: false, currentRevealer: null });
                 } else {
-                    // Handle regular vote reveal advancement (original code)
-                    const currentIndex = data.revealOrder.indexOf(data.currentRevealer);
-                    const nextIndex = currentIndex + 1;
-                    
-                    if (nextIndex < data.revealOrder.length) {
-                        // Move to next player
-                        const nextPlayer = data.revealOrder[nextIndex];
-                        database.ref('game/firstVote/currentRevealer').set(nextPlayer);
-                        
-                        console.log('Advanced to next player:', nextPlayer);
-                        
-                        // Check if this is the LAST player
-                        if (nextIndex === data.revealOrder.length - 1) {
-                            console.log('🎯 Last first-vote revealer — checking for tie after reveal');
-                            
-                            const nextBtn = document.getElementById('next-player-btn');
-                            if (nextBtn) {
-                                nextBtn.textContent = 'Check Results';
-                                nextBtn.style.background = '#9C27B0';
-                                nextBtn.style.borderColor = '#7B1FA2';
-                                nextBtn.dataset.isFinal = 'true';
-                                nextBtn.onclick = function() {
-                                    database.ref('game/firstVote/votes').once('value', function(votesSnap) {
-                                        const votes = votesSnap.val() || {};
-                                        const voteCounts = {};
-                                        Object.values(votes).forEach(function(votedSeat) {
-                                            voteCounts[votedSeat] = (voteCounts[votedSeat] || 0) + 1;
-                                        });
-                                        const maxVotes = Math.max.apply(null, Object.values(voteCounts));
-                                        const tiedSeats = Object.keys(voteCounts)
-                                            .filter(function(s) { return voteCounts[s] === maxVotes; })
-                                            .map(Number);
-                                        console.log('🔍 First vote tie check — tied seats:', tiedSeats);
-                                        // Clean up reveal display
-                                        database.ref('game/firstVote/currentRevealer').remove();
-                                        database.ref('game/revealedVoteDisplay').remove();
-                                        const btn2 = document.getElementById('next-player-btn');
-                                        if (tiedSeats.length > 1) {
-                                            // Tie — remove button so host uses 'Begin Revote (Tie)'
-                                            console.log('⚖️ Tie! Host should click Begin Revote (Tie).');
-                                            if (btn2) btn2.remove();
-                                            database.ref('game/firstVote').update({ revealed: true, tieDetected: true });
-                                        } else {
-                                            // No tie — go to Circle of Truth
-                                            console.log('✅ No tie — going to Circle of Truth');
-                                            if (btn2) btn2.remove();
-                                            database.ref('game/firstVote').update({ active: false, revealed: false });
-                                            // Apply red glow to most-voted player
-                                            const _maxV1 = Math.max.apply(null, Object.values(voteCounts));
-                                            const _topSeat1 = parseInt(Object.keys(voteCounts).find(function(s) { return voteCounts[s] === _maxV1; }));
-                                            if (_topSeat1) applyCircleOfTruthTargetGlow(_topSeat1);
-                                            database.ref('game/phase').set('circle-of-truth');
-                                        }
-                                    });
-                                };
-                            }
-                        }
+                    database.ref('game/firstVote/currentRevealer').remove();
+                    database.ref('game/revealedVoteDisplay').remove();
+                    if (tied.length > 1) {
+                        database.ref('game/firstVote').update({ revealed: true, tieDetected: true });
                     } else {
-                        // Shouldn't reach here anymore, but keep as fallback
-                        console.log('✅ All votes revealed! (fallback case)');
+                        database.ref('game/firstVote').update({ active: false, revealed: false });
+                        toCircle();
                     }
                 }
             });
@@ -3703,7 +3543,7 @@ function cancelTimer() {
             database.ref('game/firstVote/currentRevealer').remove();
 
             // Clear vote displays
-            database.ref('game/clearVoteDisplays').set(Date.now());
+            database.ref('game/clearVoteDisplays').set(svNow());
             
             // End voting
             database.ref('game/firstVote').update({
@@ -3910,6 +3750,18 @@ function cancelTimer() {
             });
         }
 
+        // Takes one player out of one chair. If they moved in the meantime, whoever sits in that
+        // chair now keeps it.
+        function _freeSeat(seat, playerId, extra) {
+            database.ref('game/seats/' + seat).transaction((who) => (who === null || who === playerId) ? null : undefined).catch(() => {});
+            database.ref('players/' + playerId).once('value', (s) => {
+                const p = s.val();
+                if (!p || !p.name) return;
+                if (p.seat && String(p.seat) !== String(seat)) database.ref('game/seats/' + p.seat).transaction((who) => (who === null || who === playerId) ? null : undefined).catch(() => {});
+                database.ref('players/' + playerId).update(Object.assign({ seat: null, stoodUp: true }, extra || {}));
+            });
+        }
+
         function kickFromSeat() {
             // Open modal to select which player to kick
             openSelectPlayerModal('Select Player to Kick from Seat', (playerId) => {
@@ -3922,14 +3774,10 @@ function cancelTimer() {
                     
                     showConfirmation(
                         'Kick Player from Seat',
-                        `Remove ${player.name} from Seat ${player.seat}? They will need to select a new seat.`,
+                        `Remove ${svEsc(player.name)} from Seat ${player.seat}? They will need to select a new seat.`,
                         'Kick from Seat',
                         () => {
-                            // Clear the seat in game/seats
-                            database.ref('game/seats/' + player.seat).remove();
-                            
-                            // Remove seat from player
-                            database.ref('players/' + playerId + '/seat').remove();
+                            _freeSeat(player.seat, playerId);
                             
                             console.log('Kicked', player.name, 'from seat', player.seat);
                             closeSelectPlayerModal();
@@ -4023,7 +3871,7 @@ function cancelTimer() {
                             const playerName = player ? player.name : 'Unknown';
                             showConfirmation(
                                 'Remove Seat',
-                                `Seat ${seatNum} is occupied by ${playerName}. Remove this seat and kick the player?`,
+                                `Seat ${seatNum} is occupied by ${svEsc(playerName)}. Remove this seat and kick the player?`,
                                 'Remove Seat',
                                 () => {
                                     kickPlayerFromSeat(seatNum, playerId);
@@ -4149,22 +3997,10 @@ function cancelTimer() {
         window.endCircleOfTruth = endCircleOfTruth;
 
         function kickPlayerFromSeat(seatNumber, playerId) {
-            // Clear the seat
-            database.ref('game/seats/' + seatNumber).remove();
+            _freeSeat(seatNumber, playerId, { room: 'waiting' });
             
-            // Remove seat from player
-            database.ref('players/' + playerId).update({
-                seat: null,
-                room: 'waiting'
-            });
-            
-            // Decrease room limit
-            database.ref('game/roomLimits/main').once('value', (limitSnapshot) => {
-                const currentLimit = limitSnapshot.val() || 24;
-                const newLimit = currentLimit - 1;
-                console.log('🔧 REMOVING SEAT - Changing main room limit from', currentLimit, 'to', newLimit);
-                database.ref('game/roomLimits/main').set(newLimit);
-            });
+            // One chair fewer
+            database.ref('game/roomLimits/main').transaction((limit) => Math.max(1, (limit || 24) - 1));
             
             console.log('Kicked player from seat', seatNumber);
         }
@@ -4218,7 +4054,7 @@ function cancelTimer() {
             const messageElement = document.getElementById('confirmation-message');
             
             titleElement.textContent = 'Select Role';
-            messageElement.innerHTML = `<p style="text-align: center; font-size: 1.2rem;">${player.name} is a:</p>`;
+            messageElement.innerHTML = `<p style="text-align: center; font-size: 1.2rem;">${svEsc(player.name)} is a:</p>`;
             
             // Hide phase title during reveal
             const phaseElement = document.getElementById('phase-name');
@@ -4292,7 +4128,7 @@ function cancelTimer() {
                 seatNumber: seatNumber,
                 playerId: playerId,
                 role: role,
-                timestamp: Date.now()
+                timestamp: svNow()
             });
         }
 
@@ -4538,7 +4374,7 @@ function cancelTimer() {
 
         function sendTurretPlayersToWaiting() {
             showConfirmation('Return Traitors to Waiting Room','Send all players in the Turret back to the waiting room?','Send to Waiting', () => {
-                database.ref('game/turretDismissed').set(Date.now());
+                database.ref('game/turretDismissed').set(svNow());
                 database.ref('players').once('value', (snapshot) => {
                     snapshot.forEach((child) => { const player = child.val(); if (player.room === 'turret' && !player.isHost) { database.ref('players/' + child.key).update({ room:'waiting', seat:null, roomSeat:null, invitedTo:null }); if (player.seat) { database.ref('game/seats/' + player.seat).remove(); } } });
                     window.hostCurrentRoom = 'main';
@@ -4618,7 +4454,7 @@ function cancelTimer() {
                                     justify-content: space-between;
                                     align-items: center;">
                             <span style="color:#C4C4C8;font-size:0.75rem;min-width:20px;">${idx + 1}.</span>
-                            <strong style="flex: 1; margin-left: 4px;">${player.name}</strong>
+                            <strong style="flex: 1; margin-left: 4px;">${svEsc(player.name)}</strong>
                             <button onclick="inviteSinglePlayer('${player.id}')" 
                                     class="control-button ${isInvited ? '' : 'primary'}" 
                                     style="padding: 5px 10px; font-size: 0.8rem; margin-left: 10px; ${isInvited ? 'background: #FF9800;' : ''}">
@@ -4659,14 +4495,14 @@ function cancelTimer() {
         // Invite a single player to main room
         function inviteSinglePlayer(playerId) {
             // Write directly — no read round-trip needed.
-            // invitationPing uses Date.now() so each click is a unique write,
+            // invitationPing uses svNow() so each click is a unique write,
             // guaranteeing the player's Firebase listener re-fires even if
             // invitedTo was already 'main' from a previous click.
             database.ref('players/' + playerId).update({
                 invitedTo: 'main',
-                invitationPing: Date.now()
+                invitationPing: svNow()
             }).then(() => {
-                console.log('Invited player:', playerId, 'to main room at', Date.now());
+                console.log('Invited player:', playerId, 'to main room at', svNow());
             }).catch(err => {
                 console.error('Invite failed for', playerId, err);
             });
@@ -4839,7 +4675,7 @@ function cancelTimer() {
                                 const _pTag = p.isProdMember ? ' <span class="host-tag">Host</span>' : '';
                                  // Observers have no video feed — omit cam icon
                                  const _camIcon = p.isObserver ? '' : camSvg;
-                                 return `<div data-player-name='${p.name}' style='color:#ccc;font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0;'>• ${p.name}${_pTag}${micSvg}${_camIcon}</div>`;
+                                 return `<div data-player-name='${svEsc(p.name)}' style='color:#ccc;font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0;'>• ${svEsc(p.name)}${_pTag}${micSvg}${_camIcon}</div>`;
                             }).join('') +
                             `</div>`;
                         }
@@ -5055,7 +4891,7 @@ function cancelTimer() {
                 const color = colors[index % colors.length];
                 
                 return `<div style="padding: 10px; margin: 5px 0; background: rgba(255,255,255,0.1); border-radius: 5px; color: ${color}; font-weight: bold;">
-                    ${name}: ${count} vote${count !== 1 ? 's' : ''}
+                    ${svEsc(name)}: ${count} vote${count !== 1 ? 's' : ''}
                 </div>`;
             }).join('');
             
@@ -5100,7 +4936,7 @@ function cancelTimer() {
                     const count = counts[name];
                     const color = colors[index % colors.length];
                     html += `<div style="padding: 10px; margin: 5px 0; background: rgba(255,255,255,0.1); border-radius: 5px; color: ${color}; font-weight: bold;">
-                        ${name}: ${count} vote${count !== 1 ? 's' : ''}
+                        ${svEsc(name)}: ${count} vote${count !== 1 ? 's' : ''}
                     </div>`;
                 });
                 
@@ -5132,13 +4968,13 @@ function cancelTimer() {
                     updates['game/started'] = false;
                     updates['game/timer'] = null;
                     updates['game/firstVote'] = null;
-                    updates['game/clearTallies'] = Date.now();
+                    updates['game/clearTallies'] = svNow();
                     updates['game/firstVoteReveal'] = null;
                     updates['game/circleOfTruth'] = null;
                     updates['game/circleOfTruthComplete'] = null;
                     updates['game/firstVoteEndedAnimation'] = null;
                     updates['game/roundtableGong'] = null;
-                    updates['game/lastActivity'] = Date.now();
+                    updates['game/lastActivity'] = svNow();
                     updates['game/muteAllPlayers'] = null;  // null → listener skips (false triggers unwanted unmute)
                     updates['game/camerasOffPlayers'] = null; // null → listener skips
 
@@ -5271,7 +5107,7 @@ function cancelTimer() {
                         // Signal all connected pages to do a soft reset.
                         // Prod members now receive forceReset too — they soft-reset
                         // like players, keeping their seat and LiveKit connection.
-                        updates['game/forceReset'] = Date.now();
+                        updates['game/forceReset'] = svNow();
                         // prodReset no longer used — prod members don't need to
                         // clear sessionStorage since their records are preserved.
 
@@ -5616,7 +5452,7 @@ function cancelTimer() {
                 
                 showConfirmation(
                     'Begin Revote',
-                    `<div style="text-align: center;">Start a revote for the following tied players?<br><br><strong>${tiedNames.join(', ')}</strong><br><br>Each received ${maxVotes} vote${maxVotes > 1 ? 's' : ''}.</div>`,
+                    `<div style="text-align: center;">Start a revote for the following tied players?<br><br><strong>${tiedNames.map(svEsc).join(', ')}</strong><br><br>Each received ${maxVotes} vote${maxVotes > 1 ? 's' : ''}.</div>`,
                     'Start Revote',
                     () => {
                         console.log('🔄 Revote started for tied seats:', tiedSeats);

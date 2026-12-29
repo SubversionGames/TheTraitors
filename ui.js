@@ -1,3 +1,11 @@
+// Everyone's timers, reveals and signals run on the server's clock, so a computer with the
+// wrong time still sees everything at the right moment.
+window.svGap = 0;
+window.svNow = () => Date.now() + window.svGap;
+
+// Names are always shown as plain text, whatever characters they contain
+window.svEsc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+
 /* ============================================================
    UI.JS: shared layout, windows and messages for the host and
    player pages. Loaded before game.js.

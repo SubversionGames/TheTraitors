@@ -1798,3 +1798,4 @@ html:not([data-ui="desk"]) #role-assign-picker .window-bar { bottom: -16px; marg
 html.ui-in-room[data-ui="desk"] #obs-mic-btn { left: 14px; top: auto; bottom: 14px; }
 html[data-ui="phone"] #obs-mic-btn { width: 48px; height: 48px; left: auto; right: 6px; top: 6px; }
 html[data-ui="wide"] #obs-mic-btn { width: 50px; height: 50px; left: 28px; top: auto; bottom: 6px; }
+#smoke-vote-overlay.other-phase, #banishment-vote-overlay.other-phase { display: none !important; }

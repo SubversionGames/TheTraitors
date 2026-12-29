@@ -372,7 +372,7 @@
     <!-- Player-Specific Logic -->
     <script>
         console.log('=== PLAYER PAGE LOADED ===');
-        console.log('Timestamp:', Date.now());
+        console.log('Timestamp:', svNow());
         
         // Hide everything until we confirm state from Firebase
         document.body.classList.add('player-loading');
@@ -445,7 +445,7 @@
         }
 
         console.log('=== STARTING PLAYER REGISTRATION ===');
-        console.log('Timestamp:', Date.now());
+        console.log('Timestamp:', svNow());
         
         // Initialize player in Firebase and send to waiting room
         // USE SESSIONSTORAGE first (per-tab, so multiple tabs = multiple players),
@@ -457,7 +457,7 @@
 
         // CRITICAL: Only create new ID if one doesn't exist in either storage
         if (!currentPlayerId) {
-            currentPlayerId = 'player-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+            currentPlayerId = 'player-' + svNow() + '-' + Math.random().toString(36).substr(2, 9);
             console.log('✅ Created new player ID:', currentPlayerId);
         } else {
             console.log('✅ Using existing player ID:', currentPlayerId);
@@ -504,7 +504,7 @@
                     
                     // Check if last session was more than 1 hour ago
                     const ONE_HOUR = 60 * 60 * 1000;
-                    const now = Date.now();
+                    const now = svNow();
                     const timeSinceLastActive = now - (existingPlayer.lastActive || 0);
 
                     if (timeSinceLastActive > ONE_HOUR) {
@@ -539,7 +539,7 @@
                                     snap.forEach(child => {
                                         if (child.key !== currentPlayerId &&
                                             child.val().status === 'active' &&
-                                            (Date.now() - (child.val().lastActive || 0)) < 3600000) {
+                                            (svNow() - (child.val().lastActive || 0)) < 3600000) {
                                             found = true;
                                         }
                                     });
@@ -709,7 +709,7 @@
                                     snap.forEach(child => {
                                         if (child.key !== currentPlayerId &&
                                             child.val().status === 'active' &&
-                                            (Date.now() - (child.val().lastActive || 0)) < 3600000) {
+                                            (svNow() - (child.val().lastActive || 0)) < 3600000) {
                                             found = true;
                                         }
                                     });
@@ -736,7 +736,7 @@
                         room: initialRoom,
                         status: 'active',
                         isHost: false,
-                        joinedAt: Date.now(),
+                        joinedAt: svNow(),
                         lastActive: firebase.database.ServerValue.TIMESTAMP
                     };
 
@@ -807,27 +807,52 @@
         let myVoteLocked = false;
         let invitedRoom = null; // Track which room player was invited to
 
+        // Only for a player who is really in the game: a removed player or a second sign-in
+        // must not leave an empty record behind
+        function _beat() {
+            const me = database.ref('players/' + window.currentUser.id);
+            me.child('name').once('value', (s) => {
+                if (s.val()) me.child('lastActive').set(firebase.database.ServerValue.TIMESTAMP);
+            });
+        }
+
         // Heartbeat to show we're active
         // Set immediately when joining
         if (window.currentUser && window.currentUser.id) {
-            database.ref('players/' + window.currentUser.id + '/lastActive').set(firebase.database.ServerValue.TIMESTAMP);
+            _beat();
         }
         
         // Then update every 10 seconds
         setInterval(() => {
             if (window.currentUser && window.currentUser.id) {
-                database.ref('players/' + window.currentUser.id + '/lastActive').set(firebase.database.ServerValue.TIMESTAMP);
+                _beat();
             }
         }, 10000); // Update every 10 seconds (changed from 30 seconds)
 
         // If this player was dropped while their page was asleep or offline, put them
         // back exactly as they were: name, pronouns and chair.
+        // Kept for this tab, so it also works when the page is refreshed after being dropped.
         let _lastGood = null, _comingBack = false;
+        try {
+            const kept = JSON.parse(sessionStorage.getItem('lastGood') || 'null');
+            if (kept && Date.now() - kept.at < 30 * 60000) _lastGood = kept.rec;
+        } catch (e) {}
         async function _checkStillHere() {
             const cu = window.currentUser;
             if (!cu || !cu.id || _comingBack) return;
             const rec = (await database.ref('players/' + cu.id).once('value')).val();
-            if (rec && rec.name) { _lastGood = rec; return; }
+            if (_lastGood && _lastGood.id && _lastGood.id !== cu.id) _lastGood = null;
+            if (rec && rec.name && (rec.name !== 'New Player' || !_lastGood)) {
+                _lastGood = rec;
+                if (rec.seat) _hadChair = true;
+                // Put back only in part (dropped at the same moment something was saved): without
+                // this mark nobody would see their name
+                if (rec.status !== 'active') database.ref('players/' + cu.id).update({ id: cu.id, status: 'active', isHost: false });
+                if (rec.name !== 'New Player') sessionStorage.setItem('lastGood', JSON.stringify({ at: Date.now(), rec: Object.assign({}, rec, { id: cu.id }) }));
+                // In a side room without a chair (a refresh in the middle of moving): take one
+                if (rec.room && !['main', 'waiting', 'turret'].includes(rec.room) && !rec.roomSeat) _ensureRoomSeat(rec.room);
+                return;
+            }
             if (!_lastGood || _lastGood.name === 'New Player') return;
             _comingBack = true;
             try {
@@ -838,7 +863,7 @@
                 if (seat) {
                     const claim = async (n) => {
                         const r = await database.ref('game/seats/' + n).transaction((cur) =>
-                            (cur === null || cur === cu.id) ? cu.id : undefined);
+                            (cur === null || cur === cu.id) ? cu.id : undefined).catch(() => ({}));
                         return r.committed && r.snapshot.val() === cu.id;
                     };
                     if (!await claim(seat)) { // someone sat there meanwhile: take the next free chair
@@ -855,15 +880,96 @@
                     lastActive: firebase.database.ServerValue.TIMESTAMP
                 });
                 cu.name = back.name; cu.pronouns = back.pronouns || ''; cu.seat = seat;
+                document.getElementById('name-pronouns-modal').classList.remove('visible');
                 if (seat && typeof window.setupAVControls === 'function') window.setupAVControls(seat);
             } finally { _comingBack = false; }
         }
         setInterval(() => _checkStillHere().catch(() => {}), 5000);
 
+        // One person per chair, and a chair for everyone who had one. If the phase changes over
+        // and over while people are being seated, two of them can end up in one chair or someone
+        // can lose theirs. This puts it right by itself. A player the host took out of a chair
+        // (stoodUp) picks a new one themselves.
+        let _chairOff = 0, _hadChair = !!sessionStorage.getItem('playerSeat');
+        async function _checkChair() {
+            const cu = window.currentUser;
+            const phase = window._currentPhase || '';
+            if (!cu || !cu.id || _comingBack || window._claimBusy || ['', 'waiting', 'night', 'breakfast'].includes(phase)) { _chairOff = 0; return; }
+            const [seats, rec] = (await Promise.all([database.ref('game/seats').once('value'),
+                database.ref('players/' + cu.id).once('value')])).map((s) => s.val());
+            if (!rec || !rec.name) return;
+            const all = seats || {};
+            if (rec.seat || cu.seat) _hadChair = true;
+            // Still behind the Night or Breakfast screen although play has moved on
+            const covered = ['night-overlay', 'breakfast-overlay'].some((id) => {
+                const o = document.getElementById(id);
+                return o && getComputedStyle(o).display !== 'none';
+            });
+            const stuck = !rec.stoodUp && _hadChair && (covered || rec.nightMuted || rec.room === 'waiting');
+            const extra = Object.keys(all).filter((n) => all[n] === cu.id && String(n) !== String(rec.seat));
+            const wrong = !!rec.seat && all[rec.seat] !== cu.id;
+            const lost = !rec.seat && _hadChair && !rec.stoodUp;
+            if (!wrong && !lost && !extra.length && !stuck) { _chairOff = 0; return; }
+            if (++_chairOff < 2 || window._claimBusy) return; // could be someone in the middle of a move
+            _chairOff = 0;
+            if (stuck) {
+                const fix = {};
+                if (rec.nightMuted) fix.nightMuted = null;
+                if (rec.room === 'waiting') { fix.room = 'main'; cu.room = 'main'; }
+                if (Object.keys(fix).length) await database.ref('players/' + cu.id).update(fix);
+                hideWaitingRoomOverlay();
+                if (cu.room === 'main') document.querySelectorAll('.video-seat, .tab-container').forEach((e) => {
+                    e.style.removeProperty('display');
+                    e.style.removeProperty('visibility');
+                });
+            }
+            const seat = wrong || lost ? await _claimBreakfastSeat(rec.seat || Number(extra[0])) : rec.seat;
+            extra.filter((n) => String(n) !== String(seat)).forEach((n) =>
+                database.ref('game/seats/' + n).transaction((who) => (who === null || who === cu.id) ? null : undefined));
+            if (!wrong && !lost) return;
+            if (!seat) {
+                if (wrong) await database.ref('players/' + cu.id + '/seat').remove();
+                cu.seat = null;
+                if (!window._toldFull) { window._toldFull = true; svSay('The table is full. You can sit down as soon as a chair opens up.', { stay: true }); }
+                return;
+            }
+            const side = rec.room && !['main', 'waiting'].includes(rec.room);
+            if (side) { // keep them in the side room they are in
+                await database.ref('players/' + cu.id + '/seat').set(seat);
+                cu.seat = seat;
+            } else window.claimSeat(seat, rec.name, rec.pronouns || '');
+        }
+        setInterval(() => _checkChair().catch(() => {}), 2500);
+
+        // The same for side rooms: one person per chair, and no chair kept in a room they left
+        let _sideOff = 0;
+        async function _checkSideChair() {
+            const cu = window.currentUser;
+            if (!cu || !cu.id || _comingBack || window._movingRooms) { _sideOff = 0; return; }
+            const [rooms, rec] = (await Promise.all([database.ref('game/roomSeats').once('value'),
+                database.ref('players/' + cu.id).once('value')])).map((s) => s.val());
+            if (!rec || !rec.name || rec.room === 'turret') return;
+            const side = rec.room && !['main', 'waiting'].includes(rec.room) ? rec.room : null;
+            const extra = [];
+            for (const room in rooms || {}) for (const n in rooms[room] || {}) {
+                if (rooms[room][n] === cu.id && !(room === side && String(n) === String(rec.roomSeat))) extra.push([room, n]);
+            }
+            const wrong = !!(side && rec.roomSeat && ((rooms || {})[side] || {})[rec.roomSeat] !== cu.id);
+            if (!wrong && !extra.length) { _sideOff = 0; return; }
+            if (++_sideOff < 2 || window._movingRooms) return; // could be in the middle of a move
+            _sideOff = 0;
+            extra.forEach(([room, n]) => _releaseRoomSeat(room, n));
+            if (!wrong || currentUser.room !== side) return;
+            currentUser.roomSeat = null;
+            await database.ref('players/' + cu.id + '/roomSeat').remove();
+            await _ensureRoomSeat(side); // the next free chair, or back to the table if the room is full
+        }
+        setInterval(() => _checkSideChair().catch(() => {}), 2500);
+
         // Helper to update lastActive immediately
         function updateLastActive() {
             if (window.currentUser && window.currentUser.id) {
-                database.ref('players/' + window.currentUser.id + '/lastActive').set(firebase.database.ServerValue.TIMESTAMP);
+                _beat();
             }
         }
 
@@ -1084,7 +1190,7 @@
         function _releaseRoomSeat(roomId, n) {
             const ref = database.ref('game/roomSeats/' + roomId + '/' + n);
             ref.onDisconnect().cancel();
-            ref.transaction((cur) => (cur === currentUser.id || cur === null) ? null : undefined);
+            ref.transaction((cur) => (cur === currentUser.id || cur === null) ? null : undefined).catch(() => {});
         }
 
         async function _ensureRoomSeat(room) {
@@ -1126,7 +1232,12 @@
                 _confirmMainSeat();
             } else {
                 database.ref('game/roomLimits/' + roomId).once('value', (snap) => {
-                    showRoomOverlay(roomId, window.roomLimitFor(roomId, snap.val()));
+                    const open = () => { // the room screen may still be loading right after a refresh
+                        if (currentUser.room !== roomId) return;
+                        if (typeof window.showRoomOverlay === 'function') window.showRoomOverlay(roomId, window.roomLimitFor(roomId, snap.val()));
+                        else setTimeout(open, 200);
+                    };
+                    open();
                     setTimeout(() => repopulateRoomSeats(roomId), 100);
                 });
             }
@@ -1488,9 +1599,8 @@
                     const _nightUpdates = {};
                     _nightUpdates['players/' + currentUser.id + '/room'] = 'waiting';
                     _nightUpdates['players/' + currentUser.id + '/seat'] = null;
-                    if (currentUser.seat) {
-                        _nightUpdates['game/seats/' + currentUser.seat] = null;
-                    }
+                    const _mine = currentUser.id;
+                    if (currentUser.seat) database.ref('game/seats/' + currentUser.seat).transaction((who) => (who === null || who === _mine) ? null : undefined).catch(() => {});
                     database.ref().update(_nightUpdates);
                     currentUser.seat = null;
                     currentUser.room = 'waiting';
@@ -1713,7 +1823,7 @@
                             roomPlayers[room].map(e => {
                                 const _star   = e.isProd ? ' <span class="host-tag">Host</span>' : '';
                                 const _camIcon = e.isObserver ? '' : _camSvg(e.videoMuted);
-                                return `<div style='color:#ccc;font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0;'>• ${e.name}${_star}${_micSvg(e.audioMuted)}${_camIcon}</div>`;
+                                return `<div style='color:#ccc;font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0;'>• ${svEsc(e.name)}${_star}${_micSvg(e.audioMuted)}${_camIcon}</div>`;
                             }).join('') +
                             `</div>`;
                     }
@@ -1778,7 +1888,8 @@
             
             // Clear this player's own seat
             if (currentUser.seat) {
-                database.ref('game/seats/' + currentUser.seat).remove();
+                const _me = currentUser.id;
+                database.ref('game/seats/' + currentUser.seat).transaction((who) => (who === null || who === _me) ? null : undefined).catch(() => {});
                 database.ref('players/' + currentUser.id + '/seat').remove();
                 currentUser.seat = null;
             }
@@ -1865,7 +1976,7 @@
             let lastInvitationCount = 0;
             
             // Listen to invitationPing — fires on every invite/nudge click.
-            // Uses Date.now() timestamp so each click is a unique write,
+            // Uses svNow() timestamp so each click is a unique write,
             // guaranteeing re-fire even when invitedTo was already 'main'.
             database.ref('players/' + playerId + '/invitationPing').on('value', (pingSnap) => {
                 const pingVal = pingSnap.val();
@@ -1993,7 +2104,7 @@
             const limit = window.roomLimitFor('main', limitSnap.val());
             const claim = async (n) => {
                 const res = await database.ref('game/seats/' + n).transaction((cur) =>
-                    (cur === null || cur === undefined || cur === me) ? me : undefined);
+                    (cur === null || cur === undefined || cur === me) ? me : undefined).catch(() => ({}));
                 return res.committed && res.snapshot.val() === me;
             };
             if (suggested >= 1 && suggested <= limit && await claim(suggested)) return suggested;
@@ -2303,13 +2414,20 @@
             svLocked('smoke-vote-overlay', mySmokeVote === 'end' ? 'End The Game' : 'Banish');
         }
 
+        function castSmokeReset() { // neither choice looks picked
+            ['smoke-end-btn', 'smoke-banish-btn'].forEach((id) => {
+                const b = document.getElementById(id);
+                if (b) { b.style.opacity = ''; b.style.borderWidth = ''; }
+            });
+        }
+
         // Right after a refresh the page does not know who it belongs to yet. Ballots wait for that.
         function _knowsMe() {
             const cu = window.currentUser;
-            return !!(cu && cu.id && cu.name && cu.name !== 'New Player');
+            return !!(cu && cu.id && currentUser.id === cu.id && cu.name && cu.name !== 'New Player');
         }
 
-        let _smokeLatest = null;
+        let _smokeLatest = null, _smokeStarted = null;
         const _smokeChanged = (snapshot) => {
             _smokeLatest = snapshot;
             const data = snapshot.val();
@@ -2319,6 +2437,13 @@
             }
             const overlay = document.getElementById('smoke-vote-overlay');
             if (!overlay) return;
+            // A new vote started on top of the last one: everyone gets a fresh ballot
+            if (data && data.active && data.timestamp !== _smokeStarted) {
+                if (_smokeStarted) _smokeChanged({ val: () => null });
+                _smokeLatest = snapshot;
+                _smokeStarted = data.timestamp;
+                castSmokeReset();
+            }
             // Already locked in before a refresh: show the vote that was cast, not a new ballot
             const mine = data && data.active && data.locked && data.locked[currentUser.id] && data.votes && data.votes[currentUser.id];
             if (mine && !smokeVoteLocked) {
@@ -2365,7 +2490,7 @@
                     label:        choice === 'end' ? 'END THE GAME' : 'BANISH',
                     nameBoxLabel: choice === 'end' ? 'End' : 'Banish',
                     color,
-                    timestamp:    Date.now(),
+                    timestamp:    svNow(),
                 });
                 database.ref('players/' + currentUser.id + '/endGameReadyToRevealSmoke').set(false);
             });
@@ -2380,13 +2505,22 @@
 
         function listenEndGameBanishVote(voteKey) {
             let pillsPopulated = false;
-            let latest = null;
+            let latest = null, started = null;
             const changed = (snap) => {
                 latest = snap;
                 const data    = snap.val();
                 if (data && data.active && !_knowsMe()) {
                     setTimeout(() => { if (latest === snap) changed(snap); }, 200);
                     return;
+                }
+                // A new vote started on top of the last one: everyone gets a fresh ballot
+                if (data && data.active && data.timestamp !== started) {
+                    if (started) {
+                        banishmentVoteLocked[voteKey] = false;
+                        pillsPopulated = false;
+                        myBanishmentVote = null;
+                    }
+                    started = data.timestamp;
                 }
                 // The two banishment votes share one screen. The one that is not running must
                 // not clear the ballot of the one that is.
@@ -2557,7 +2691,7 @@
                 const targetNameEl = document.getElementById('name-' + targetSeat);
                 const targetName = targetNameEl ? targetNameEl.textContent : ('Seat ' + targetSeat);
                 if (currentUser.seat && typeof showVoteOnNameTag === 'function') showVoteOnNameTag(currentUser.seat, targetName, false);
-                database.ref('game/endGame/' + voteKey + '/revealedVotes/' + currentUser.id).set({ target:targetSeat, targetName, timestamp:Date.now() });
+                database.ref('game/endGame/' + voteKey + '/revealedVotes/' + currentUser.id).set({ target:targetSeat, targetName, timestamp:svNow() });
                 database.ref('players/' + currentUser.id + '/endGameReadyToRevealBanish').set(null);
                 database.ref('game/endGame/' + voteKey + '/revealQueue').once('value', (qSnap) => {
                     const queue = qSnap.val() || [];
@@ -2636,6 +2770,7 @@
                     }
                 }
                 console.warn('⚠️ No available seats for auto-sit');
+                if (!window._toldFull) { window._toldFull = true; svSay('The table is full. You can sit down as soon as a chair opens up.', { stay: true }); }
             }); // closes game/seats.once
             }); // closes game/phase.once
         }
@@ -2678,7 +2813,7 @@
                 playerName: window.currentUser.name,
                 seat:       window.currentUser.seat,
                 role,
-                timestamp:  Date.now(),
+                timestamp:  svNow(),
             });
             database.ref('players/' + window.currentUser.id + '/readyToRevealEndGameRole').set(false);
         }
@@ -2724,7 +2859,7 @@
                 const name = player ? player.name : `Seat ${seatNum}`;
                 html += `
                     <div style="padding: 8px; margin: 5px 0; background: rgba(255,255,255,0.1); border-radius: 5px;">
-                        <strong>${name}:</strong> ${count} vote${count > 1 ? 's' : ''}
+                        <strong>${svEsc(name)}:</strong> ${count} vote${count > 1 ? 's' : ''}
                     </div>
                 `;
             });
@@ -3353,10 +3488,10 @@
             // Animate spin
             const spinDuration = spinData.duration || 5000;
             const finalRotation = spinData.finalRotation || 0;
-            const startTime = Date.now();
+            const startTime = svNow();
             
             function animate() {
-                const elapsed = Date.now() - startTime;
+                const elapsed = svNow() - startTime;
                 const progress = Math.min(elapsed / spinDuration, 1);
                 const easeOut = 1 - Math.pow(1 - progress, 3);
                 const currentRotation = easeOut * finalRotation;

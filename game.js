@@ -1,3 +1,51 @@
+// How far this computer's clock is from the server's (see svNow in ui.js)
+database.ref('.info/serverTimeOffset').on('value', (s) => { window.svGap = s.val() || 0; });
+
+// When someone's internet drops and returns, or they refresh quickly, reconnect the fast way.
+// The browser marks the fast connection as "failed" until it has worked for a while, and then
+// stays on the slow one. That mark is cleared here; after 3 real failures the slow one is used.
+(function () {
+    const forget = () => { try { localStorage.removeItem('firebase:previous_websocket_failure'); } catch (e) {} };
+    let connected = false, since = Date.now(), tries = 0;
+    const again = () => {
+        if (tries++ < 3) forget();
+        since = Date.now();
+        database.goOffline();
+        database.goOnline();
+    };
+    forget();
+    database.ref('.info/connected').on('value', (s) => {
+        connected = s.val() === true;
+        since = Date.now();
+        if (connected) tries = 0;
+    });
+    window.addEventListener('online', () => { tries = 0; again(); });
+    setInterval(() => {
+        if (!connected && navigator.onLine && Date.now() - since > 8000) again();
+    }, 2000);
+})();
+
+// Right after a refresh a page can act before it knows whose it is. Those writes would go to
+// a player called "null", so they are dropped here; the page repeats them once it knows.
+(function () {
+    const nobody = /^\/?players\/(null|undefined)(\/|$)/;
+    const ref = database.ref.bind(database);
+    const done = () => Promise.resolve();
+    database.ref = (path) => {
+        const r = ref(path);
+        if (path && nobody.test(path)) {
+            ['set', 'update', 'remove'].forEach((k) => { r[k] = done; });
+        } else if (!path) {
+            const update = r.update.bind(r);
+            r.update = (values, cb) => {
+                const real = Object.fromEntries(Object.entries(values).filter(([k]) => !nobody.test(k)));
+                return Object.keys(real).length ? update(real, cb) : done();
+            };
+        }
+        return r;
+    };
+})();
+
 // ============================================
 // GAME STATE MANAGEMENT
 // ============================================
@@ -192,7 +240,11 @@ async function initializeGame() {
                         const assignment = currentAssignments[playerId];
                         if (assignment.seat <= newSeatCount) {
                             // Seat still exists — re-affirm game/seats entry
-                            restorationUpdates['game/seats/' + assignment.seat] = playerId;
+                            // (only if the chair is empty: never over someone who just sat down)
+                            if (playerId === currentUser.id || currentUser.role === 'host') {
+                                database.ref('game/seats/' + assignment.seat).transaction((who) =>
+                                    (who === null || who === playerId) ? playerId : undefined).catch(() => {});
+                            }
                         } else {
                             // Seat removed — will need to find new seat
                             displacedPlayers[playerId] = assignment;
@@ -249,7 +301,7 @@ async function initializeGame() {
 }
 
 function generateUserId() {
-    return currentUser.role + '-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+    return currentUser.role + '-' + svNow() + '-' + Math.random().toString(36).substr(2, 9);
 }
 
 // ============================================
@@ -276,7 +328,7 @@ function setupFirebaseListeners() {
     
     database.ref('game/lastActivity').once('value', (snapshot) => {
         const lastActivity = snapshot.val();
-        const now = Date.now();
+        const now = svNow();
         
         if (lastActivity && (now - lastActivity) > ONE_HOUR) {
             console.log('⏰ Game timed out after 1 hour of inactivity - resetting to Lobby');
@@ -318,7 +370,7 @@ function setupFirebaseListeners() {
     
     // Update activity timestamp on any interaction
     const updateActivity = () => {
-        database.ref('game/lastActivity').set(Date.now());
+        database.ref('game/lastActivity').set(svNow());
     };
     
     // Update on various user interactions
@@ -540,7 +592,7 @@ function setupFirebaseListeners() {
             
             // If timer is running, calculate elapsed time
             if (timer.isRunning && timer.startedAt) {
-                const elapsed = Math.floor((Date.now() - timer.startedAt) / 1000);
+                const elapsed = Math.floor((svNow() - timer.startedAt) / 1000);
                 remaining = Math.max(0, timer.totalSeconds - elapsed);
             }
             
@@ -561,7 +613,7 @@ function setupFirebaseListeners() {
                 if (!timer || !timer.isRunning) return;
                 
                 if (timer.startedAt) {
-                    const elapsed = Math.floor((Date.now() - timer.startedAt) / 1000);
+                    const elapsed = Math.floor((svNow() - timer.startedAt) / 1000);
                     const remaining = Math.max(0, timer.totalSeconds - elapsed);
                     
                     // Update remaining seconds in Firebase
@@ -637,7 +689,7 @@ function setupFirebaseListeners() {
         if (_lastForceReset === val) return; // dedupe
         _lastForceReset = val;
         // Only react if the signal is RECENT (within 5 seconds).
-        const _ageMs = Date.now() - val;
+        const _ageMs = svNow() - val;
         if (_ageMs > 5000) {
             console.log('⏩ forceReset signal is stale (' + Math.round(_ageMs/1000) + 's old) — ignoring');
             return;
@@ -757,7 +809,7 @@ function setupFirebaseListeners() {
             if (!val) return;
             if (_lastProdReset === val) return;
             _lastProdReset = val;
-            if (Date.now() - val > 5000) return; // stale — ignore
+            if (svNow() - val > 5000) return; // stale — ignore
             console.log('🔄 Prod reset signal — clearing prod sessionStorage');
             sessionStorage.removeItem('prodLetter');
             sessionStorage.removeItem('playerSeat');
@@ -780,7 +832,7 @@ function setupFirebaseListeners() {
                 if (!val || !val.letter || !val.ts) return;
                 if (_lastRemovedSeat === val.ts) return; // dedupe
                 _lastRemovedSeat = val.ts;
-                if (Date.now() - val.ts > 5000) return; // stale — ignore
+                if (svNow() - val.ts > 5000) return; // stale — ignore
                 if (val.letter !== _myProdLetter) return; // not my seat
                 console.log('🔄 My prod seat was removed — clearing session and reloading');
                 // Clear prod-specific sessionStorage so we don't auto-reclaim
@@ -869,6 +921,7 @@ function setupFirebaseListeners() {
 
 
     // Helper: hand indicator style — 40% of seat width, left-of-centre
+    window._handIndicatorStyle = _handIndicatorStyle;
     function _handIndicatorStyle(seatEl) {
         // Use stored global seat size (set during generateVideoSeats / generateRoomSeats)
         // to ensure consistent 40% scaling regardless of when the listener fires.
@@ -991,7 +1044,7 @@ function setupFirebaseListeners() {
                 'color:#e0e0e0',
             ].join(';');
             entry.innerHTML = `<span style="color:#C4C4C8;min-width:18px;font-size:0.8rem;">${idx + 1}.</span>`
-                + `<span style="font-weight:600;">${name}</span>`;
+                + `<span style="font-weight:600;">${svEsc(name)}</span>`;
             listEl.appendChild(entry);
         });
     });
@@ -1589,7 +1642,7 @@ function setupFirebaseListeners() {
                                 if (typeof showConfirmation === 'function') {
                                     showConfirmation(
                                         'Revote Restriction',
-                                        `You can only vote for players with a purple glow:\n\n${tiedNames}`,
+                                        `You can only vote for players with a purple glow:\n\n${svEsc(tiedNames)}`,
                                         'OK',
                                         () => {} // Do nothing on OK
                                     );
@@ -1620,7 +1673,7 @@ function setupFirebaseListeners() {
         if (typeof showConfirmation === 'function') {
             showConfirmation(
                 'Confirm Your Vote',
-                `Lock in your vote for ${playerName}?`,
+                `Lock in your vote for ${svEsc(playerName)}?`,
                 'Lock In',
                 () => castVote(seatNumber)
             );
@@ -2083,7 +2136,7 @@ function setupFirebaseListeners() {
     database.ref('game/announcement').on('value', (snapshot) => {
         const announcement = snapshot.val();
         if (announcement && announcement.timestamp) {
-            const now = Date.now();
+            const now = svNow();
             const age = now - announcement.timestamp;
             
             // Only show if announcement is less than 10 seconds old
@@ -2176,6 +2229,7 @@ function setupFirebaseListeners() {
                     const _pId = currentUser.id;
                     database.ref('players/' + _pId).once('value', (pSnap) => {
                         const pData = pSnap.val() || {};
+                        if (!_lkR || !_lkR.localParticipant) return; // left this room again in the meantime
                         const _mp = _lkR.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
                         const _cp = _lkR.localParticipant.getTrackPublication(LivekitClient.Track.Source.Camera);
                         if (_mp) { pData.audioMuted ? _mp.mute() : _mp.unmute(); }
@@ -2770,6 +2824,16 @@ function _applyPillHostChange(data) {
     }
 }
 
+// If a host moves on without finishing a vote, the ballot closes with it
+database.ref('game/phase').on('value', (s) => {
+    if (['waiting', 'lobby', 'talk', 'deliberation', 'night', 'breakfast', 'circle-of-truth', 'end-game'].includes(s.val())
+        && document.getElementById('vote-pill-overlay')) window.closeVotePillOverlay();
+    ['smoke-vote-overlay', 'banishment-vote-overlay'].forEach((id) => {
+        const o = document.getElementById(id);
+        if (o) o.classList.toggle('other-phase', !!s.val() && s.val() !== 'end-game');
+    });
+});
+
 window.closeVotePillOverlay = function() {
     const overlay = document.getElementById('vote-pill-overlay');
     if (overlay) overlay.style.display = 'none';
@@ -2888,7 +2952,7 @@ function revealMyVote() {
                                     seat: currentUser.seat,
                                     name: currentUser.name,
                                     votedFor: targetName,
-                                    timestamp: Date.now()
+                                    timestamp: svNow()
                                 };
                                 
                                 console.log('💾 About to write reveal data:', revealData);
@@ -3109,7 +3173,7 @@ function revealRole() {
                 role: playerRole,
                 playerId: data.playerId,
                 seatNumber: data.seatNumber,
-                timestamp: Date.now()
+                timestamp: svNow()
             });
                 
             hideRoleRevealButton();
@@ -3180,6 +3244,7 @@ function revealRole() {
                 // Just mark them as night-muted so their audio/video are silenced.
                 // Seats and room assignments are preserved so re-entry is instant.
                 database.ref('players').once('value', (snapshot) => {
+                    if (window._currentPhase !== 'night') return; // already moved on
                     snapshot.forEach((child) => {
                         const player = child.val();
                         if (child.key !== 'host' && player.room !== 'turret' && !player.isProdMember) {
@@ -3453,6 +3518,11 @@ function generateVideoSeats() {
     // GENERATE ROOM-SPECIFIC SEATS
     // ============================================
     window.generateRoomSeats = function(roomId, seatLimit) {
+        // If the host lowers a room's limit, people already inside keep their chairs and stay
+        // visible. The new limit applies to whoever comes in next.
+        Object.values(gameState.players || {}).forEach((p) => {
+            if (p && p.room === roomId && p.roomSeat > seatLimit) seatLimit = p.roomSeat;
+        });
         console.log(`🏠 Generating ${seatLimit} seats for room: ${roomId}`);
         
         const container = document.getElementById('room-seats-container');
@@ -3589,7 +3659,7 @@ function generateVideoSeats() {
                                 const hand = document.createElement('div');
                                 hand.className = 'hand-raised-indicator';
                                 hand.textContent = '✋';
-                                hand.style.cssText = _handIndicatorStyle(rs);
+                                hand.style.cssText = window._handIndicatorStyle ? window._handIndicatorStyle(rs) : '';
                                 rs.appendChild(hand);
                             }
                         }
@@ -4058,6 +4128,9 @@ function generateVideoSeats() {
                 pronouns: pronouns || '',
                 seat: seatNumber,
                 room: 'main',
+                id: currentUser.id,
+                status: 'active',
+                stoodUp: null,
                 lastActive: firebase.database.ServerValue.TIMESTAMP
             });
         }).then(() => {
@@ -4131,6 +4204,7 @@ function generateVideoSeats() {
                     const _pId = window.currentUser && window.currentUser.id;
                     database.ref('players/' + _pId).once('value', (pSnap) => {
                         const pData = pSnap.val() || {};
+                        if (!_lkR || !_lkR.localParticipant) return; // left this room again in the meantime
                         const _mp = _lkR.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
                         const _cp = _lkR.localParticipant.getTrackPublication(LivekitClient.Track.Source.Camera);
                         if (_mp) { pData.audioMuted ? _mp.mute() : _mp.unmute(); }
@@ -4489,7 +4563,7 @@ database.ref('game/revealedVoteDisplay').on('child_added', (snapshot) => {
     if (data && data.seat && data.votedFor) {
         console.log('🎯 Vote revealed:', data);
         showVoteOnNameTag(data.seat, data.votedFor, false);
-        if (data.timestamp && Date.now() - data.timestamp < 10000) {
+        if (data.timestamp && svNow() - data.timestamp < 10000) {
             document.getElementById('vote-big-reveal-text')?.remove();
             const _el = document.createElement('div');
             _el.id = 'vote-big-reveal-text';
@@ -4741,7 +4815,7 @@ database.ref('game/secondVoteReveal/revealedVotes').on('value', (snapshot) => {
 database.ref('game/secondVoteReveal/revealedVotes').on('child_added', (snapshot) => {
     const voteData = snapshot.val();
     if (!voteData || !voteData.votedFor) return;
-    if (voteData.timestamp && Date.now() - voteData.timestamp > 10000) return;
+    if (voteData.timestamp && svNow() - voteData.timestamp > 10000) return;
     document.getElementById('vote-big-reveal-text')?.remove();
     const _el = document.createElement('div');
     _el.id = 'vote-big-reveal-text';
@@ -4811,7 +4885,7 @@ function updateSeatDisplay(seatNumber, playerData) {
     
     if (isVideoOff || isInDifferentRoom) {
         // Show name overlay
-        let overlayText = `<div style="font-size: 1.2rem; font-weight: bold;">${playerData.name}</div>`;
+        let overlayText = `<div style="font-size: 1.2rem; font-weight: bold;">${svEsc(playerData.name)}</div>`;
         
         if (isInDifferentRoom) {
             const roomNames = {
@@ -4952,7 +5026,7 @@ database.ref('game/roleReveal').on('value', (snapshot) => {
     }
     
     // Ignore stale role reveals (older than 10 seconds)
-    const now = Date.now();
+    const now = svNow();
     const age = now - reveal.timestamp;
     
     if (age > 10000) {
@@ -5089,7 +5163,7 @@ database.ref('players').on('child_changed', (snapshot) => {
             const oldSeat = player.seat;
             database.ref('game/seats/' + oldSeat).once('value', (seatSnap) => {
                 if (seatSnap.val() === playerId) {
-                    database.ref('game/seats/' + oldSeat).remove();
+                    database.ref('game/seats/' + oldSeat).transaction((who) => (who === null || who === playerId) ? null : undefined).catch(() => {});
                     database.ref('players/' + playerId + '/seat').remove();
                     console.log('🧹 Cleared ghost seat', oldSeat, 'for', playerId);
                 }
@@ -5190,7 +5264,7 @@ database.ref('game/triggerRoleReveal').on('value', (snapshot) => {
             seatNumber: roleData.seatNumber,
             playerId: roleData.playerId,
             role: roleData.role,
-            timestamp: Date.now()
+            timestamp: svNow()
         });
         
         // ADD THE TIMEOUT CODE RIGHT HERE (after the .set() above):
@@ -5320,8 +5394,15 @@ database.ref('game/clearTallies').on('value', (snapshot) => {
 
 // Listen for vote display clearing
 database.ref('game/clearVoteDisplays').on('value', (snapshot) => {
-    if (!snapshot.val()) return;
-    
+    if (snapshot.val()) _clearVoteLabels();
+});
+
+// Moving on in the middle of a reveal also takes the votes off everyone's names
+database.ref('game/phase').on('value', (s) => {
+    if (['lobby', 'talk', 'deliberation', 'night', 'breakfast'].includes(s.val())) _clearVoteLabels();
+});
+
+function _clearVoteLabels() {
     console.log('🧹 Clearing all vote displays');
     
     // Clear all vote displays
@@ -5363,7 +5444,7 @@ database.ref('game/clearVoteDisplays').on('value', (snapshot) => {
     
     // Force player display update
     updatePlayerDisplay();
-});
+}
 
 // Force hide seats when in waiting room, even if arrangement changes
 database.ref('game/roomLimits/main').on('value', () => {
@@ -5654,7 +5735,7 @@ function _hostAssignVote(voterSeat, voterName, voteKey) {
         const voterEntry = Object.entries(players).find(([k,v]) => v.seat === voterSeat);
         if (!voterEntry) { svSay('Could not find player in seat ' + voterSeat); return; }
         const [voterId] = voterEntry;
-        const candidates = Object.values(players).filter(p => p.seat && !p.isHost && p.id !== voterId && p.name).sort((a,b) => a.seat - b.seat);
+        const candidates = Object.values(players).filter(p => p.seat && !p.isHost && !p.isProdMember && p.id !== voterId && p.name).sort((a,b) => a.seat - b.seat);
 
         const existing = document.getElementById('host-assign-vote-modal');
         if (existing) existing.remove();
@@ -5772,7 +5853,7 @@ function _hostRevealVote(seatNumber, seatName, voteKey) {
         const modal = document.createElement('div');
         modal.id = 'host-reveal-vote-modal';
         modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:10000;display:flex;align-items:center;justify-content:center;';
-        modal.innerHTML = '<div style=”background:#1a1a2e;border:1px solid rgba(50,205,50,0.4);border-radius:12px;padding:28px 32px;max-width:380px;width:90%;text-align:center;”><h3 style=”color:#4CAF50;margin:0 0 8px;”>Reveal Vote for <span id=”hrv-seat-name”></span></h3><p style=”color:#bbb;font-size:0.9rem;margin:0 0 22px;”>Press “Reveal Vote” when ready.</p><div style=”display:flex;gap:10px;justify-content:center;”><button id=”host-reveal-vote-confirm” style=”padding:11px 26px;background:#4CAF50;border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;”>Reveal Vote</button><button id=”host-reveal-vote-cancel” style=”padding:11px 26px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;”>Cancel</button></div></div>';
+        modal.innerHTML = '<div style="background:#1a1a2e;border:1px solid rgba(50,205,50,0.4);border-radius:12px;padding:28px 32px;max-width:380px;width:90%;text-align:center;"><h3 style="color:#4CAF50;margin:0 0 8px;">Reveal Vote for <span id="hrv-seat-name"></span></h3><p style="color:#bbb;font-size:0.9rem;margin:0 0 22px;">Press “Reveal Vote" when ready.</p><div style="display:flex;gap:10px;justify-content:center;"><button id="host-reveal-vote-confirm" style="padding:11px 26px;background:#4CAF50;border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;">Reveal Vote</button><button id="host-reveal-vote-cancel" style="padding:11px 26px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;">Cancel</button></div></div>';
         document.getElementById('hrv-seat-name').textContent = seatName;
         document.body.appendChild(modal);
 
@@ -5801,7 +5882,7 @@ function _hostTriggerReveal(playerId, voteKey) {
                     playerId, playerSeat: p.seat, choice,
                     label:        choice === 'end' ? 'END THE GAME' : 'BANISH',
                     nameBoxLabel: choice === 'end' ? 'End' : 'Banish',
-                    color, timestamp: Date.now()
+                    color, timestamp: svNow()
                 });
                 database.ref('players/' + playerId + '/endGameReadyToRevealSmoke').set(false);
             });
@@ -5820,7 +5901,7 @@ function _hostTriggerReveal(playerId, voteKey) {
                 database.ref('game/endGame/' + voteKey + '/revealedVotes/' + playerId).set({
                     seat: voterPlayer ? voterPlayer.seat : null,
                     name: voterPlayer ? voterPlayer.name : null,
-                    votedFor, timestamp: Date.now()
+                    votedFor, timestamp: svNow()
                 });
                 database.ref('game/endGame/' + voteKey + '/alreadyRevealed/' + playerId).set(true);
                 database.ref('players/' + playerId + '/endGameReadyToRevealBanish').set(false);
@@ -5845,7 +5926,7 @@ function _hostDoRevealWrite(playerId, votePath, revealPath, alreadyRevealedPath)
                 seat:      voterPlayer ? voterPlayer.seat : null,
                 name:      voterPlayer ? voterPlayer.name : null,
                 votedFor:  targetName,
-                timestamp: Date.now()
+                timestamp: svNow()
             };
             database.ref(revealPath + '/' + playerId).set(revealData);
             database.ref(alreadyRevealedPath + '/' + playerId).set(true);
@@ -5867,7 +5948,7 @@ function _hostRevealRole(seatNumber, seatName, roleType) {
         const modal = document.createElement('div');
         modal.id = 'host-reveal-role-modal';
         modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:10000;display:flex;align-items:center;justify-content:center;';
-        modal.innerHTML = '<div style=”background:#1a1a2e;border:1px solid rgba(148,0,211,0.5);border-radius:12px;padding:28px 32px;max-width:380px;width:90%;text-align:center;”><h3 style=”color:#da70d6;margin:0 0 8px;”>Reveal Role for <span id=”hrr-seat-name”></span></h3><p style=”color:#bbb;font-size:0.9rem;margin:0 0 22px;”>Press “Reveal Role” when ready.</p><div style=”display:flex;gap:10px;justify-content:center;”><button id=”host-reveal-role-confirm” style=”padding:11px 26px;background:linear-gradient(135deg,#7a2d9a,#9a3dba);border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;”>Reveal Role</button><button id=”host-reveal-role-cancel” style=”padding:11px 26px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;”>Cancel</button></div></div>';
+        modal.innerHTML = '<div style="background:#1a1a2e;border:1px solid rgba(148,0,211,0.5);border-radius:12px;padding:28px 32px;max-width:380px;width:90%;text-align:center;"><h3 style="color:#da70d6;margin:0 0 8px;">Reveal Role for <span id="hrr-seat-name"></span></h3><p style="color:#bbb;font-size:0.9rem;margin:0 0 22px;">Press “Reveal Role" when ready.</p><div style="display:flex;gap:10px;justify-content:center;"><button id="host-reveal-role-confirm" style="padding:11px 26px;background:linear-gradient(135deg,#7a2d9a,#9a3dba);border:none;border-radius:7px;color:white;font-weight:bold;font-size:1rem;cursor:pointer;">Reveal Role</button><button id="host-reveal-role-cancel" style="padding:11px 26px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:7px;color:#bbb;cursor:pointer;">Cancel</button></div></div>';
         document.getElementById('hrr-seat-name').textContent = seatName;
         document.body.appendChild(modal);
 
@@ -5887,7 +5968,7 @@ function _hostRevealRole(seatNumber, seatName, roleType) {
                             role: playerRole,
                             playerId: playerId,
                             seatNumber: cotData ? cotData.seatNumber : null,
-                            timestamp: Date.now()
+                            timestamp: svNow()
                         });
                         // Clear the readyToRevealRole flag
                         database.ref('players/' + playerId + '/readyToRevealRole').set(false);
@@ -5946,7 +6027,7 @@ function _showSeatSwitchMenu(targetSeat, mouseX, mouseY) {
             from: mySeat,
             to: targetSeat,
             fromName: myName,
-            requestedAt: Date.now()
+            requestedAt: svNow()
         });
         console.log('🔄 Seat switch requested:', mySeat, '↔', targetSeat);
     };
@@ -5964,9 +6045,18 @@ function _showSeatSwitchMenu(targetSeat, mouseX, mouseY) {
 
 // Watch for incoming seat switch requests
 function _setupSeatSwitchListener() {
-    database.ref('game/seatSwitch').on('value', (snap) => {
-        const req = snap.val();
-        if (!req) return;
+    let latest = null, answered = 0;
+    const closeWindow = () => { const w = document.getElementById('seat-switch-confirm'); if (w) w.remove(); };
+    const finish = (req) => { // take away this request, never a newer one
+        answered = req.requestedAt;
+        database.ref('game/seatSwitch').transaction((cur) =>
+            (cur === null || cur.requestedAt === req.requestedAt) ? null : undefined).catch(() => {});
+    };
+    const look = () => {
+        const req = latest;
+        const open = document.getElementById('seat-switch-confirm');
+        if (open && (!req || open.dataset.at !== String(req.requestedAt))) closeWindow(); // that request is over
+        if (!req || req.requestedAt === answered || svNow() - req.requestedAt > 30000) return;
 
         const myS = window.currentUser && window.currentUser.seat;
         if (!myS) return;
@@ -5983,6 +6073,7 @@ function _setupSeatSwitchListener() {
 
         const overlay = document.createElement('div');
         overlay.id = 'seat-switch-confirm';
+        overlay.dataset.at = req.requestedAt;
         overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:9999;';
         overlay.innerHTML = '<div style="background:rgba(20,20,30,0.98);border:1px solid rgba(255,215,0,0.5);border-radius:12px;padding:28px 32px;text-align:center;max-width:340px;color:white;">' +
             '<h3 style="color:#FFD700;margin-bottom:12px;">Seat Switch Request</h3>' +
@@ -5998,21 +6089,24 @@ function _setupSeatSwitchListener() {
         document.getElementById('switch-yes').onclick = () => {
             overlay.remove();
             _executeSeatSwap(req.from, req.to);
-            database.ref('game/seatSwitch').remove();
+            finish(req);
         };
         document.getElementById('switch-no').onclick = () => {
             overlay.remove();
-            database.ref('game/seatSwitch').remove();
+            finish(req);
         };
 
         // Auto-dismiss after 30s
         setTimeout(() => {
-            if (document.getElementById('seat-switch-confirm')) {
-                document.getElementById('seat-switch-confirm').remove();
-                database.ref('game/seatSwitch').remove();
+            if (overlay.isConnected) {
+                overlay.remove();
+                finish(req);
             }
         }, 30000);
-    });
+    };
+    database.ref('game/seatSwitch').on('value', (snap) => { latest = snap.val(); look(); });
+    // A request can arrive just before this page knows which seat it is in now
+    setInterval(() => { if (latest) look(); }, 1000);
 }
 
 // Two hosts trade the chairs they are shown in
@@ -6024,7 +6118,7 @@ function _executeSeatSwap(seatA, seatB) {
         view[a] = seatB;
         view[b] = seatA;
         Object.keys(view).forEach((l) => { if (view[l] === l) delete view[l]; });
-        return Object.keys(view).length ? { view, swappedAt: Date.now() } : null;
+        return Object.keys(view).length ? { view, swappedAt: svNow() } : null;
     });
 }
 
@@ -7943,19 +8037,29 @@ database.ref('game/endGame/clearNameTagsSignal').on('value', (snap) => {
 
 // ── Smoke Vote ────────────────────────────────────────────────
 
+// A second press (or a second host) must not wipe votes that are already coming in
+function _unlessVoting(key, start) {
+    database.ref('game/endGame/' + key).once('value', (s) => {
+        const d = s.val();
+        if (d && d.active && !d.revealActive && !d.revealed && d.votes) {
+            svSay('This vote is already open. Clear it first to start over.');
+        } else start();
+    });
+}
+
 function startSmokeVote() {
-    showConfirmation('Start Smoke Vote', 'Enable players to cast their Smoke Vote?', 'Start', () => {
+    showConfirmation('Start Smoke Vote', 'Enable players to cast their Smoke Vote?', 'Start', () => _unlessVoting('smokeVote', () => {
         database.ref('game/endGame/smokeVote').set({
             active:    true,
             votes:     {},
             locked:    {},
-            timestamp: Date.now(),
+            timestamp: svNow(),
         });
         const btn = document.getElementById('endgame-reveal-smoke-btn');
         if (btn) btn.disabled = false;
         const t = document.getElementById('smoke-vote-tally');
         if (t) t.textContent = 'Waiting for players...';
-    });
+    }));
 }
 
 function clearSmokeVote() {
@@ -7963,7 +8067,7 @@ function clearSmokeVote() {
         database.ref('game/endGame/smokeVote').remove();
         database.ref('game/endGame/smokeReveal').remove();
         database.ref('game/phaseTitle').set('End Game');
-        database.ref('game/endGame/clearNameTagsSignal').set(Date.now());
+        database.ref('game/endGame/clearNameTagsSignal').set(svNow());
         const btn = document.getElementById('endgame-reveal-smoke-btn');
         if (btn) btn.disabled = true;
         const nb = document.getElementById('smoke-next-btn');
@@ -7978,7 +8082,7 @@ function revealSmokeVote() {
         const seated = [];
         snap.forEach((child) => {
             const p = child.val();
-            if (p.seat && !p.isHost) seated.push({ id: child.key, name: p.name, seat: p.seat });
+            if (p.seat && !p.isHost && !p.isProdMember) seated.push({ id: child.key, name: p.name, seat: p.seat });
         });
         if (!seated.length) { svSay('No players found'); return; }
 
@@ -7995,7 +8099,7 @@ function revealSmokeVote() {
                         <button onclick="startSmokeRevealQueue('${p.id}')"
                             style="padding:10px 16px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.35);border-radius:8px;color:white;cursor:pointer;font-size:1rem;"
                             onmouseover="this.style.background='rgba(255,255,255,0.25)'"
-                            onmouseout="this.style.background='rgba(255,255,255,0.1)'">${p.name}</button>
+                            onmouseout="this.style.background='rgba(255,255,255,0.1)'">${svEsc(p.name)}</button>
                     `).join('')}
                 </div>
                 <button onclick="document.getElementById('smoke-revealer-picker').remove();"
@@ -8007,12 +8111,12 @@ function revealSmokeVote() {
 
 function startSmokeRevealQueue(firstPlayerId) {
     document.getElementById('smoke-revealer-picker').remove();
-    database.ref('game/endGame/clearNameTagsSignal').set(Date.now());
+    database.ref('game/endGame/clearNameTagsSignal').set(svNow());
     database.ref('players').once('value', (snap) => {
         const all = [];
         snap.forEach((child) => {
             const p = child.val();
-            if (p.seat && !p.isHost) all.push({ id: child.key, name: p.name, seat: p.seat });
+            if (p.seat && !p.isHost && !p.isProdMember) all.push({ id: child.key, name: p.name, seat: p.seat });
         });
         all.sort((a, b) => a.seat - b.seat);
         const fi    = all.findIndex((p) => p.id === firstPlayerId);
@@ -8030,19 +8134,53 @@ function startSmokeRevealQueue(firstPlayerId) {
     });
 }
 
+// Moves a reveal on by exactly one person. If two hosts press Next together, or one presses
+// twice, it still moves once.
+
+//
+// The Next buttons only show once the current player has revealed, and hide again when the
+// reveal moves on. So a press on a button that is showing counts at once, however fast it comes,
+// as long as the reveal has not moved on in the meantime (the other host pressed first).
+const _revealAt = {};
+[['smokeVote', 'smoke-next-btn'], ['banishment', 'banish-next-btn'],
+    ['banishmentTie', 'banish-tie-next-btn'], ['finalReveal', 'role-next-btn']].forEach(([key, id]) => {
+    database.ref('game/endGame/' + key + '/revealIndex').on('value', (s) => {
+        _revealAt['game/endGame/' + key] = s.val();
+        const nb = document.getElementById(id);
+        if (nb) nb.style.display = 'none';
+    });
+});
+
+function _stepReveal(path, change, nextButton) {
+    const showing = !!nextButton && nextButton.style.display !== 'none';
+    const seen = _revealAt[path];
+    if (nextButton) nextButton.style.display = 'none';
+    return database.ref(path).transaction((cur) => {
+        if (cur === null) return cur; // not loaded yet: asks the server again
+        if (showing ? (cur.revealIndex || 0) !== (seen || 0)
+            : cur.steppedAt && svNow() - cur.steppedAt < 800) return undefined;
+        const next = change(Object.assign({}, cur));
+        if (!next) return undefined;
+        next.steppedAt = svNow();
+        return next;
+    }).then((r) => (r.committed && r.snapshot.val()) || null);
+}
+window._stepReveal = _stepReveal;
+
 function nextSmokeRevealer() {
     const nb = document.getElementById('smoke-next-btn');
-    if (nb) nb.style.display = 'none';
-    database.ref('game/endGame/smokeVote').once('value', (snap) => {
-        const data = snap.val();
-        if (!data || !data.revealQueue) return;
-        const ni = (data.revealIndex || 0) + 1;
-        if (ni >= data.revealQueue.length) {
-            database.ref('game/phaseTitle').set('End Game');
-            return;
-        }
-        const nid = data.revealQueue[ni];
-        database.ref('game/endGame/smokeVote').update({ revealIndex: ni, currentRevealerId: nid });
+    let ended = false;
+    _stepReveal('game/endGame/smokeVote', (d) => {
+        const ni = (d.revealIndex || 0) + 1;
+        ended = !d.revealQueue || ni >= d.revealQueue.length;
+        if (ended) return null;
+        d.revealIndex = ni;
+        d.currentRevealerId = d.revealQueue[ni];
+        return d;
+    }, nb).then((d) => {
+        if (ended) { database.ref('game/phaseTitle').set('End Game'); return; }
+        if (!d) return;
+        const nid = d.currentRevealerId;
         database.ref('players/' + nid + '/endGameReadyToRevealSmoke').set(true);
         database.ref('players/' + nid).once('value', (s) => {
             database.ref('game/phaseTitle').set((s.val()?.name || 'Next') + ' has decided to...');
@@ -8089,7 +8227,7 @@ database.ref('game/endGame/smokeVote').on('value', (snap) => {
 // Smoke reveal big text
 database.ref('game/endGame/smokeReveal').on('value', (snap) => {
     const reveal = snap.val();
-    if (!reveal || Date.now() - reveal.timestamp > 10000) return;
+    if (!reveal || svNow() - reveal.timestamp > 10000) return;
     window._endGameRevealActive = true; // allow viewer mode to show name box reveals
     const color = reveal.color || '#4169E1';
 
@@ -8108,8 +8246,11 @@ database.ref('game/endGame/smokeReveal').on('value', (snap) => {
             showVoteOnNameTag(reveal.playerSeat, reveal.nameBoxLabel || reveal.label, true);
         }
         if (currentUser.role === 'host') {
-            const nb = document.getElementById('smoke-next-btn');
-            if (nb) nb.style.display = 'inline-block';
+            // Not if the hosts have already moved on to someone else
+            database.ref('game/endGame/smokeVote/currentRevealerId').once('value', (s) => {
+                const nb = document.getElementById('smoke-next-btn');
+                if (nb && s.val() === reveal.playerId) nb.style.display = 'inline-block';
+            });
         }
     }, 3500);
 });
@@ -8131,10 +8272,10 @@ function _clearBanishFlags(cb) {
 }
 
 function startBanishmentVote() {
-    showConfirmation('Begin Banishment', 'Start the Banishment vote?', 'Begin', () => {
+    showConfirmation('Begin Banishment', 'Start the Banishment vote?', 'Begin', () => _unlessVoting('banishment', () => {
         _clearBanishFlags(() => {
             database.ref('game/endGame/banishment').set({
-                active: true, votes: {}, locked: {}, revealed: false, timestamp: Date.now(),
+                active: true, votes: {}, locked: {}, revealed: false, timestamp: svNow(),
             });
             database.ref('game/endGame/banishmentTie').remove();
             database.ref('game/endGame/banishTiedSeats').remove();
@@ -8143,7 +8284,7 @@ function startBanishmentVote() {
             const sec = document.getElementById('endgame-banish-tie-section');
             if (sec) sec.style.display = 'none';
         });
-    });
+    }));
 }
 
 function clearBanishmentVotes() {
@@ -8152,7 +8293,7 @@ function clearBanishmentVotes() {
         database.ref('game/endGame/banishmentTie').remove();
         database.ref('game/endGame/banishTiedSeats').remove();
         database.ref('game/phaseTitle').set('End Game');
-        database.ref('game/endGame/clearNameTagsSignal').set(Date.now());
+        database.ref('game/endGame/clearNameTagsSignal').set(svNow());
         _clearBanishFlags();
         // Clear yellow/gold banishment reveal glows from all seats
         document.querySelectorAll('.video-seat').forEach(s => {
@@ -8173,7 +8314,7 @@ function clearBanishmentVotes() {
 }
 
 function startBanishmentTieVote() {
-    showConfirmation('Second Banishment', 'Start second banishment vote?', 'Begin', () => {
+    showConfirmation('Second Banishment', 'Start second banishment vote?', 'Begin', () => _unlessVoting('banishmentTie', () => {
         _clearBanishFlags(() => {
             database.ref('game/endGame/banishment/votes').once('value', (vSnap) => {
                 const votes    = vSnap.val() || {};
@@ -8187,10 +8328,10 @@ function startBanishmentTieVote() {
                     .filter(([, c]) => c === maxVotes)
                     .map(([s]) => parseInt(s));
 
-                database.ref('game/endGame/clearNameTagsSignal').set(Date.now());
+                database.ref('game/endGame/clearNameTagsSignal').set(svNow());
                 database.ref('game/endGame/banishTiedSeats').set(tiedSeats, () => {
                     database.ref('game/endGame/banishmentTie').set({
-                        active: true, votes: {}, locked: {}, revealed: false, timestamp: Date.now(),
+                        active: true, votes: {}, locked: {}, revealed: false, timestamp: svNow(),
                     });
                     const btn = document.getElementById('endgame-reveal-banish-tie-btn');
                     if (btn) btn.disabled = false;
@@ -8199,7 +8340,7 @@ function startBanishmentTieVote() {
                 });
             });
         });
-    });
+    }));
 }
 
 function startBanishmentReveal()    { _beginBanishRevealPicker('banishment'); }
@@ -8237,7 +8378,7 @@ function _beginBanishRevealPicker(voteKey) {
                                 <button onclick="startBanishRevealQueue('${p.id}','${voteKey}')"
                                     style="padding:10px 16px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.35);border-radius:8px;color:white;cursor:pointer;font-size:1rem;"
                                     onmouseover="this.style.background='rgba(255,255,255,0.25)'"
-                                    onmouseout="this.style.background='rgba(255,255,255,0.1)'">${p.name}</button>
+                                    onmouseout="this.style.background='rgba(255,255,255,0.1)'">${svEsc(p.name)}</button>
                             `).join('')}
                         </div>
                         <button onclick="document.getElementById('banish-revealer-picker').remove();"
@@ -8277,19 +8418,18 @@ function startBanishRevealQueue(firstPlayerId, voteKey) {
 function nextBanishRevealer(voteKey) {
     const nbId = voteKey === 'banishmentTie' ? 'banish-tie-next-btn' : 'banish-next-btn';
     const nb   = document.getElementById(nbId);
-    if (nb) nb.style.display = 'none';
-
-    database.ref('game/endGame/' + voteKey).once('value', (snap) => {
-        const data = snap.val();
-        if (!data || !data.revealQueue) return;
-        const ni = (data.revealIndex || 0) + 1;
-        if (ni >= data.revealQueue.length) {
-            database.ref('game/phaseTitle').set('End Game');
-            return;
-        }
-        const nid = data.revealQueue[ni];
-        database.ref('game/endGame/' + voteKey).update({ revealIndex: ni });
-        database.ref('game/endGame/' + voteKey + '/currentRevealer').set(nid);
+    let ended = false;
+    _stepReveal('game/endGame/' + voteKey, (d) => {
+        const ni = (d.revealIndex || 0) + 1;
+        ended = !d.revealQueue || ni >= d.revealQueue.length;
+        if (ended) return null;
+        d.revealIndex = ni;
+        d.currentRevealer = d.revealQueue[ni];
+        return d;
+    }, nb).then((d) => {
+        if (ended) { database.ref('game/phaseTitle').set('End Game'); return; }
+        if (!d) return;
+        const nid = d.currentRevealer;
         database.ref('players/' + nid + '/endGameReadyToRevealBanish').set(true);
         database.ref('players/' + nid).once('value', (s) => {
             database.ref('game/phaseTitle').set((s.val()?.name || 'Next') + ' voted for...');
@@ -8333,7 +8473,7 @@ function listenEndGameBanishTally(voteKey, elId) {
                 .sort((a, b) => b[1] - a[1])
                 .map(([s, c]) => `
                     <div style="display:flex;justify-content:space-between;padding:3px 0;">
-                        <span>${s2n[s] || 'Seat ' + s}</span>
+                        <span>${svEsc(s2n[s]) || 'Seat ' + s}</span>
                         <span style="color:#FF6B81;font-weight:bold;">${c} vote${c !== 1 ? 's' : ''}</span>
                     </div>`)
                 .join('');
@@ -8399,7 +8539,7 @@ if (currentUser && currentUser.role === 'player') {
 ['banishment', 'banishmentTie'].forEach((voteKey) => {
     database.ref('game/endGame/' + voteKey + '/revealedVotes').on('child_added', (snap) => {
         const data = snap.val();
-        if (!data || Date.now() - (data.timestamp || 0) > 10000) return;
+        if (!data || svNow() - (data.timestamp || 0) > 10000) return;
 
         // Ensure reveal flag is set so viewer mode allows name-box display
         window._endGameRevealActive = true;
@@ -8442,7 +8582,7 @@ if (currentUser && currentUser.role === 'player') {
                 const idx   = vd.revealIndex  || 0;
                 const nbId  = voteKey === 'banishmentTie' ? 'banish-tie-next-btn' : 'banish-next-btn';
                 const nb    = document.getElementById(nbId);
-                if (!nb) return;
+                if (!nb || (vd.currentRevealer && vd.currentRevealer !== snap.key)) return; // already moved on
                 if (idx < queue.length - 1) {
                     nb.style.display = 'inline-block';
                     nb.onclick = () => nextBanishRevealer(voteKey);
@@ -8480,7 +8620,7 @@ function startEndGameTiebreakerWheel() {
                 const seats = [];
                 snap.forEach((child) => {
                     const p = child.val();
-                    if (p.seat && !p.isHost) seats.push(p.seat);
+                    if (p.seat && !p.isHost && !p.isProdMember) seats.push(p.seat);
                 });
                 if (typeof showTiebreakerWheel === 'function') showTiebreakerWheel(seats);
             });
@@ -8495,7 +8635,7 @@ function startFinalRoleReveal() {
         const players = [];
         snap.forEach((child) => {
             const p = child.val();
-            if (p.seat && !p.isHost) players.push({ id: child.key, name: p.name, seat: p.seat });
+            if (p.seat && !p.isHost && !p.isProdMember) players.push({ id: child.key, name: p.name, seat: p.seat });
         });
         if (!players.length) { svSay('No players'); return; }
 
@@ -8510,7 +8650,7 @@ function startFinalRoleReveal() {
 
         const roleRows = players.map((p) => `
             <div style="display:flex;align-items:center;justify-content:space-between;padding:8px;background:rgba(255,255,255,0.05);border-radius:6px;">
-                <span style="font-weight:bold;color:white;min-width:80px;">${p.name}</span>
+                <span style="font-weight:bold;color:white;min-width:80px;">${svEsc(p.name)}</span>
                 <div style="display:flex;gap:6px;">
                     <button onclick="setEndGameRole('${p.id}','faithful',this)"
                         style="padding:6px 10px;background:#1a3a6b;border:2px solid #4169E1;border-radius:4px;color:white;cursor:pointer;font-size:0.8rem;">Faithful</button>
@@ -8524,9 +8664,9 @@ function startFinalRoleReveal() {
                 style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.15);border-radius:8px;cursor:grab;user-select:none;transition:background 0.15s;">
                 <span style="color:#C4C4C8;font-size:0.85rem;min-width:20px;text-align:right;">${i + 1}.</span>
                 <span style="color:#FFD700;font-size:0.9rem;">⠿</span>
-                <span style="color:white;font-weight:bold;flex:1;text-align:left;">${p.name}</span>
-                <button type="button" class="order-move" onclick="moveRevealOrder(this,-1)" aria-label="Move ${p.name} up">&#9650;</button>
-                <button type="button" class="order-move" onclick="moveRevealOrder(this,1)" aria-label="Move ${p.name} down">&#9660;</button>
+                <span style="color:white;font-weight:bold;flex:1;text-align:left;">${svEsc(p.name)}</span>
+                <button type="button" class="order-move" onclick="moveRevealOrder(this,-1)" aria-label="Move ${svEsc(p.name)} up">&#9650;</button>
+                <button type="button" class="order-move" onclick="moveRevealOrder(this,1)" aria-label="Move ${svEsc(p.name)} down">&#9660;</button>
             </div>`).join('');
 
         ov.innerHTML = `
@@ -8642,7 +8782,7 @@ function confirmFinalRoleReveal() {
 
     document.getElementById('role-assign-picker')?.remove();
     database.ref('game/endGame/finalReveal').set({
-        active: true, roles, revealQueue, revealIndex: 0, timestamp: Date.now(),
+        active: true, roles, revealQueue, revealIndex: 0, timestamp: svNow(),
     });
 
     const firstId = revealQueue[0];
@@ -8658,17 +8798,17 @@ function confirmFinalRoleReveal() {
 
 function nextRoleRevealer() {
     const nb = document.getElementById('role-next-btn');
-    if (nb) nb.style.display = 'none';
-    database.ref('game/endGame/finalReveal').once('value', (snap) => {
-        const data = snap.val();
-        if (!data || !data.revealQueue) return;
-        const ni = (data.revealIndex || 0) + 1;
-        if (ni >= data.revealQueue.length) {
-            database.ref('game/phaseTitle').set('All roles revealed!');
-            return;
-        }
-        const nid = data.revealQueue[ni];
-        database.ref('game/endGame/finalReveal').update({ revealIndex: ni });
+    let ended = false;
+    _stepReveal('game/endGame/finalReveal', (d) => {
+        const ni = (d.revealIndex || 0) + 1;
+        ended = !d.revealQueue || ni >= d.revealQueue.length;
+        if (ended) return null;
+        d.revealIndex = ni;
+        return d;
+    }, nb).then((d) => {
+        if (ended) { database.ref('game/phaseTitle').set('All roles revealed!'); return; }
+        if (!d) return;
+        const nid = d.revealQueue[d.revealIndex];
         database.ref('players/' + nid + '/readyToRevealEndGameRole').set(true);
         database.ref('players/' + nid).once('value', (s) => {
             database.ref('game/phaseTitle').set((s.val()?.name || 'Next') + ' is revealing their role...');
@@ -8683,10 +8823,23 @@ function clearWinnerDisplay() {
     });
 }
 
+// A host who refreshes in the middle of an end game reveal gets the Next button back
+setTimeout(() => {
+    if (!currentUser || currentUser.role !== 'host') return;
+    database.ref('game/endGame').once('value', (snap) => {
+        const eg = snap.val() || {};
+        [['smoke-next-btn', eg.smokeVote, 'revealActive'], ['banish-next-btn', eg.banishment, 'revealed'],
+            ['banish-tie-next-btn', eg.banishmentTie, 'revealed'], ['role-next-btn', eg.finalReveal, 'active']].forEach(([id, d, on]) => {
+            const nb = document.getElementById(id);
+            if (nb && d && d[on] && d.revealQueue && (d.revealIndex || 0) < d.revealQueue.length - 1) nb.style.display = 'inline-block';
+        });
+    });
+}, 2500);
+
 // Role reveal big text
 database.ref('game/endGame/roleReveal').on('value', (snap) => {
     const r = snap.val();
-    if (!r || Date.now() - r.timestamp > 15000) return;
+    if (!r || svNow() - r.timestamp > 15000) return;
 
     const rc = r.role === 'faithful' ? '#9DB4FF' : '#FF6B81';
     const rt = r.role === 'faithful' ? 'FAITHFUL' : 'TRAITOR';
@@ -8695,7 +8848,7 @@ database.ref('game/endGame/roleReveal').on('value', (snap) => {
     const el = document.createElement('div');
     el.id = 'endgame-role-reveal-text'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Role reveal');
     el.innerHTML = `
-        <div class="big-who">${r.playerName || ''} is a...</div>
+        <div class="big-who">${svEsc(r.playerName || '')} is a...</div>
         <div style="color:${rc};">${rt}</div>`;
     el.className = 'big-reveal'; el.style.borderColor = rc;
     document.body.appendChild(el);
@@ -8724,7 +8877,7 @@ function showDisplayWinnersButton() {
                 const rr = {};
                 pSnap.forEach((child) => {
                     const p = child.val();
-                    if (p.seat && !p.isHost && p.endGameRole) rr[child.key] = p.endGameRole;
+                    if (p.seat && !p.isHost && !p.isProdMember && p.endGameRole) rr[child.key] = p.endGameRole;
                 });
                 if (!Object.keys(rr).length) { svSay('No roles assigned'); return; }
                 _displayWinners(rr);
@@ -8750,7 +8903,7 @@ function _displayWinners(roles) {
             }
         });
         database.ref('game/endGame/winners').set({
-            team: wt, teamColor: tc, teamLabel, winnerText: ws.join('  &  '), timestamp: Date.now(),
+            team: wt, teamColor: tc, teamLabel, winnerText: ws.join('  &  '), timestamp: svNow(),
         });
     });
 }
@@ -8783,7 +8936,7 @@ window.addEventListener('load', () => {
                 label:         choice === 'end' ? 'END THE GAME' : 'BANISH',
                 nameBoxLabel:  choice === 'end' ? 'End' : 'Banish',
                 color,
-                timestamp:     Date.now(),
+                timestamp:     svNow(),
             });
             database.ref('players/' + currentUser.id + '/endGameReadyToRevealSmoke').set(false);
         });
@@ -8811,7 +8964,7 @@ window.addEventListener('load', () => {
                     const targetPlayer = Object.values(players).find((p) => p.seat === seatNum);
                     const votedFor     = targetPlayer ? targetPlayer.name : ('Seat ' + seatNum);
                     database.ref('game/endGame/' + voteKey + '/revealedVotes/' + currentUser.id).set({
-                        seat: currentUser.seat, name: currentUser.name, votedFor, timestamp: Date.now(),
+                        seat: currentUser.seat, name: currentUser.name, votedFor, timestamp: svNow(),
                     });
                     database.ref('game/endGame/' + voteKey + '/alreadyRevealed/' + currentUser.id).set(true);
                     database.ref('players/' + currentUser.id + '/endGameReadyToRevealBanish').set(false);
